@@ -304,7 +304,7 @@ public class ItemRegistry {
         LOGGER.info("Loaded {} items from SQLite.", ITEMS.size());
     }
 
-    private static void fetchItemsFromApi() {
+    private static void fetchItemsFromApi() throws Exception {
         LOGGER.info("SQLite cache empty, fetching items from Hypixel API (other processes will wait)...");
         var rawItems = HypixelItemFetcher.fetchItems();
         List<Document> docsToSave = new ArrayList<>();
