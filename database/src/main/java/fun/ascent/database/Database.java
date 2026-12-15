@@ -45,6 +45,9 @@ public final class Database {
             return;
         }
         try {
+            // Load explicitly: shadow jars can drop JDBC service entries when
+            // multiple drivers register META-INF/services/java.sql.Driver.
+            Class.forName("org.sqlite.JDBC");
             databasePath = path == null || path.isBlank() ? "data/justenoughhypixel.db" : path;
             Path file = Path.of(databasePath).toAbsolutePath();
             if (file.getParent() != null) {
@@ -70,7 +73,7 @@ public final class Database {
             }
             Schema.create(connection);
             System.out.println("[Database] SQLite ready at " + file);
-        } catch (SQLException | IOException e) {
+        } catch (SQLException | IOException | ClassNotFoundException e) {
             throw new IllegalStateException("Could not open SQLite database at " + path, e);
         }
     }

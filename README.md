@@ -57,21 +57,30 @@ Builds happen on GitHub Actions. Your PC only downloads the runtime bundle and r
    - `justenoughhypixel-runtime.7z` (shared server jar, proxy plugin, assets, configs, launcher)
    - `jeh-discord-bot.exe` (optional Discord bot)
 2. Extract the archive somewhere with a few GB free (7-Zip or WinRAR; Windows 11 also opens `.7z` natively).
-3. Start a local Redis-compatible server on `127.0.0.1:6379`. It only stores ephemeral pings, locks, pub/sub messages and small queues, so no persistence is needed.
-4. Copy `global_config.example.json` to `global_config.json` if you want to change the SQLite path or Redis port.
-5. In PowerShell, from the extracted folder:
+3. Copy `global_config.example.json` to `global_config.json` if you want to change the SQLite path or Redis port.
+4. In PowerShell, from the extracted folder:
 
 ```powershell
 .\scripts\start-all.ps1
 ```
 
-On first run a random `forwarding.secret` is generated for Velocity and the backends. Logs go to `logs/`. Stop everything with:
+On first run a random `forwarding.secret` is generated for Velocity and the backends, and the bundled lightweight Redis-compatible broker (`tools/redis/redis-server.exe`) is started automatically on `127.0.0.1:6379`. It only stores ephemeral pings, locks, pub/sub messages and small queues, so persistence is disabled. Logs go to `logs/`. Stop everything (including the broker) with:
 
 ```powershell
 .\scripts\start-all.ps1 -Stop
 ```
 
-Join with Minecraft Java **1.21.11** on `localhost:25565`.
+Join on `localhost:25565`.
+
+### Supported Minecraft versions
+
+The Minestom backend speaks **1.21.11**, and the bundle ships the official Velocity cross-version plugins so clients on other versions can still connect:
+
+- `ViaVersion` 5.13.0 - lets newer clients connect to the 1.21.11 backend
+- `ViaBackwards` 5.13.0 - lets older clients connect (down to 1.9)
+- `ViaRewind` 4.2.1 - adds 1.8.x and 1.7.x support on top of ViaBackwards
+
+They live in the runtime `plugins/` folder and are loaded by Velocity automatically. Protocol support is roughly **1.7.10 through the latest release**. Very old clients won't render every 1.21.11 item component or modern UI element perfectly, but they can connect and play. No server-side plugin install is needed; this is not Paper/Spigot, and Bukkit/Spigot plugin jars do not apply.
 
 ### Discord bot
 
@@ -95,7 +104,10 @@ The server still keeps every original feature and asset. The rewrite is done in 
 - [x] MongoDB replaced with SQLite (profiles, islands, worlds, Discord links, friend/party data, spawn spots, item cache)
 - [x] Node.js Discord bot rewritten in Rust on the same SQLite schema
 - [x] GitHub Actions builds both the server runtime bundle and the Windows bot executable
-- [ ] Group roles into a small number of processes for the 8 GB laptop profile (proxy+social, hub worlds, islands, dungeons)
+- [x] Runtime slimmed from a 710 MB zip to a shared server jar + merged proxy plugin in an LZMA2 `.7z` (~81 MB before Via/Redis additions)
+- [x] Friend/party services embedded in the proxy JVM; proxy plugin merged with DiscordSync
+- [x] Local Windows bundle auto-starts a tiny bundled Redis-compatible broker and ships ViaVersion/ViaBackwards/ViaRewind for cross-version clients
+- [ ] Group the remaining Minestom roles further for the 8 GB laptop profile (currently leaving them as separate JVMs for stability; next step is merging hub/lobby/dungeon-hub worlds)
 - [ ] Memory and tick-time pass: async island saves, lazy world loading, bounded caches, JVM flags and soak tests
 - [ ] Full feature-parity test pass and final docs/comment cleanup
 

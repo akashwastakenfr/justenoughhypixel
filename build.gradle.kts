@@ -34,9 +34,8 @@ subprojects {
     }
 
     dependencies {
-        // Shared dependencies across all subprojects (from root pom)
-        implementation("org.postgresql:postgresql:42.7.11")
-        
+        // Shared compiler tooling. The unused PostgreSQL driver was removed: it
+        // also registered a JDBC service entry and shadowed the SQLite driver.
         compileOnly("org.projectlombok:lombok:1.18.44")
         annotationProcessor("org.projectlombok:lombok:1.18.44")
     }

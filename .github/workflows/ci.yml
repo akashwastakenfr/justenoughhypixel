@@ -26,9 +26,6 @@ jobs:
           java-version: '25'
           distribution: temurin
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
       - name: Make gradlew executable
         run: chmod +x gradlew
 
@@ -37,6 +34,25 @@ jobs:
 
       - name: Stage runtime bundle
         run: bash scripts/stage-runtime.sh
+
+      - name: Add lightweight Redis broker (Windows)
+        run: |
+          curl -fsSL -o /tmp/redis.zip https://github.com/tporadowski/redis/releases/download/v5.0.14.1/Redis-x64-5.0.14.1.zip
+          mkdir -p dist/justenoughhypixel/tools/redis
+          unzip -j /tmp/redis.zip redis-server.exe 00-RELEASENOTES -d dist/justenoughhypixel/tools/redis
+          cat > dist/justenoughhypixel/tools/redis/README.txt <<'EOF'
+          Redis 5.0.14.1 for Windows (tporadowski/redis), BSD-3-Clause.
+          Source: https://github.com/tporadowski/redis/releases/tag/v5.0.14.1
+          Used only for ephemeral server pings, locks, pub/sub and queues, bound to 127.0.0.1.
+          EOF
+
+      - name: Add ViaVersion cross-version plugins (proxy)
+        run: |
+          mkdir -p dist/justenoughhypixel/plugins
+          curl -fsSL -o dist/justenoughhypixel/plugins/ViaVersion-5.13.0.jar https://github.com/ViaVersion/ViaVersion/releases/download/5.13.0/ViaVersion-5.13.0.jar
+          curl -fsSL -o dist/justenoughhypixel/plugins/ViaBackwards-5.13.0.jar https://github.com/ViaVersion/ViaBackwards/releases/download/5.13.0/ViaBackwards-5.13.0.jar
+          curl -fsSL -o dist/justenoughhypixel/plugins/ViaRewind-4.2.1.jar https://github.com/ViaVersion/ViaRewind/releases/download/4.2.1/ViaRewind-4.2.1.jar
+          ls -lh dist/justenoughhypixel/plugins
 
       - name: Compress runtime bundle (LZMA2)
         run: |

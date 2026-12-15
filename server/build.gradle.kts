@@ -17,6 +17,7 @@ dependencies {
 
 tasks.shadowJar {
     archiveFileName.set("JustEnoughHypixelServer.jar")
+    mergeServiceFiles()
     manifest {
         attributes("Main-Class" to "fun.ascent.server.Bootstrap")
     }

@@ -25,7 +25,8 @@ $pidFile = Join-Path $root ".jeh-pids.json"
 if ($Stop) {
     if (Test-Path $pidFile) {
         Get-Content $pidFile | ConvertFrom-Json | ForEach-Object {
-            try { Stop-Process -Id $_.Pid -Force -ErrorAction SilentlyContinue } catch {}
+            # taskkill /T also stops the java.exe child processes spawned by the hidden PowerShell wrapper
+            try { & taskkill.exe /PID $_.Pid /T /F 2>$null | Out-Null } catch {}
         }
         Remove-Item $pidFile -Force
     }
@@ -65,7 +66,37 @@ if ($Only.Count -eq 0) {
     $selected = $Only
 }
 
+function Test-LocalPort([string]$HostName, [int]$Port) {
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $async = $client.BeginConnect($HostName, $Port, $null, $null)
+        if ($async.AsyncWaitHandle.WaitOne(250)) {
+            $client.EndConnect($async)
+            return $true
+        }
+        return $false
+    } catch {
+        return $false
+    } finally {
+        $client.Close()
+    }
+}
+
 $started = @()
+
+# Start the bundled lightweight Redis-compatible broker if nothing is listening.
+$redisExe = Join-Path $root "tools/redis/redis-server.exe"
+if (-not (Test-LocalPort $RedisHost $RedisPort) -and (Test-Path $redisExe)) {
+    $redisLog = Join-Path $root "logs/redis.log"
+    $redisArgs = @("--port", "$RedisPort", "--bind", "127.0.0.1", "--save", '""', "--appendonly", "no", "--maxmemory", "32mb")
+    $redisProc = Start-Process -FilePath $redisExe -ArgumentList $redisArgs -WorkingDirectory (Split-Path -Parent $redisExe) -PassThru -WindowStyle Hidden -RedirectStandardOutput $redisLog -RedirectStandardError "$redisLog.err"
+    $started += [pscustomobject]@{ Role = "redis"; Pid = $redisProc.Id; Log = $redisLog }
+    Write-Host ("started {0,-12} pid {1} (bundled ephemeral broker)" -f "redis", $redisProc.Id)
+    Start-Sleep -Milliseconds 500
+} elseif (-not (Test-LocalPort $RedisHost $RedisPort)) {
+    Write-Warning "No Redis-compatible server is listening on $RedisHost`:$RedisPort and tools/redis/redis-server.exe is missing."
+}
+
 foreach ($name in $selected) {
     if (-not $roles.Contains($name)) { Write-Warning "Unknown role '$name', skipping"; continue }
     $role = $roles[$name]

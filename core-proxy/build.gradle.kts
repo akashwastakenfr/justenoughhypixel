@@ -18,6 +18,7 @@ dependencies {
 
 tasks.shadowJar {
     archiveFileName.set("CoreProxy.jar")
+    mergeServiceFiles()
     // Velocity never loads world or entity classes. Excluding those jars keeps
     // the proxy plugin small instead of shipping a second Minestom copy.
     exclude("net/minestom/**")
