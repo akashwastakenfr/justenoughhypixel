@@ -1,0 +1,36 @@
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Build output
+.gradle/
+build/
+**/build/
+bin/
+out/
+target/
+dist/
+
+# Runtime state & secrets
+global_config.json
+.env
+.env.*
+forwarding.secret
+proxy/forwarding.secret
+proxy/plugins/
+proxy/logs/
+logs/
+run-logs/
+data/
+*.db
+*.db-wal
+*.db-shm
+skyblock.properties
+lobby.properties
+
+# Local tooling
+*.log
+*.pid

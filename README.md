@@ -1,0 +1,110 @@
+# JustEnoughHypixel
+
+A 1:1 Hypixel SkyBlock reimplementation for Minestom, rebuilt to run well on modest hardware without cutting features or content.
+
+JustEnoughHypixel started as a fork of [Ascent Skyblock](https://github.com/HajimeOnodera/Ascent) and is being cleaned up, rebuilt, and tuned for low-memory machines (target: an 8 GB laptop with no Docker, MongoDB, or Node.js). Everything in the game stays: all items, recipes, maps, dungeon rooms, NPCs, menus, skills, minions, and the Discord integration.
+
+![JustEnoughHypixel banner](docs/banner.png)
+
+## What's here
+
+- **Hub and lobby** - the full SkyBlock hub with all NPCs, plus the Hypixel-style lobby world and its menus.
+- **Player islands** - persistent Polar islands in SQLite, saved asynchronously, loaded per profile, unloaded when vacant.
+- **Items, recipes, progression** - the YAML content set (items, 626 recipes, skills, collections, level rewards) loaded into the registry.
+- **Minions** - all minion types, storage, upgrades, and persistence.
+- **Combat, fishing, quests, HOTM, bestiary, calendar** - all existing gameplay modules and events.
+- **Economy** - bazaar, auctions, shops, bank, crafting.
+- **Dungeons** - dungeon hub and instanced dungeon rooms (all original `.droom` assets kept).
+- **Social** - friends, parties, proxy routing, playtime tracking, ranks, achievements.
+- **Discord** - account linking, the verification guide, admin lookup and history commands, nickname sync. The bot is now a small Rust binary (Poise + Serenity) instead of the old Node.js app.
+
+## Stack
+
+| Piece | Choice |
+| --- | --- |
+| Minecraft server | Java 25 + Minestom 1.21.11 |
+| Worlds | Polar (islands and hub worlds) |
+| Proxy | Velocity with the CoreProxy plugin |
+| Primary storage | SQLite in WAL mode (`sqlite-jdbc`, Extended JSON documents + dedicated tables for islands, worlds and Discord links) |
+| Coordination (ephemeral only) | Redis protocol (server pings, pub/sub, save locks, queues) via Jedis; no game data is stored there |
+| Discord bot | Rust, `poise` 0.7.1 + `serenity` 0.12.5, `rusqlite` (bundled SQLite) |
+| Builds | GitHub Actions (JDK 25 + Cargo). No local Gradle cache needed. |
+
+## Repo layout
+
+| Path | What it is |
+| --- | --- |
+| `core-skyblock` | Core SkyBlock gameplay (items, skills, minions, profiles, islands, NPCs, events, economy) |
+| `skyblock.hub` | SkyBlock hub server (NPCs, world setup) |
+| `skyblock.island` | Player island server |
+| `skyblock.dungeon`, `skyblock.dungeon_hub` | Dungeon and dungeon hub servers |
+| `core-lobby` | Lobby server |
+| `core-proxy`, `discord-sync` | Velocity proxy plugin and Discord in-game commands |
+| `service.friend`, `service.party` | Friend and party services |
+| `commons`, `database` | Shared utilities and the SQLite data layer |
+| `loader` | Desktop/CLI launcher for local runs |
+| `discord-bot` | Rust Discord bot crate |
+| `configuration` | Data-driven item, recipe, skill, collection and bazaar definitions |
+| `maps`, `skyblock.dungeon/akyblockResources` | World templates and dungeon room assets |
+| `scripts` | Runtime packaging and local Windows launch scripts |
+| `docs` | Banner, architecture and feature-parity notes |
+
+## Running locally (no Docker)
+
+Builds happen on GitHub Actions. Your PC only downloads the runtime bundle and runs it with the JDK 25 that is already installed.
+
+1. Open the latest [Nightly release](../../releases/tag/nightly) and download:
+   - `justenoughhypixel-runtime.zip` (server jars, assets, configs, launcher)
+   - `jeh-discord-bot.exe` (optional Discord bot)
+2. Extract the zip somewhere with a few GB free.
+3. Start a local Redis-compatible server on `127.0.0.1:6379`. It only stores ephemeral pings, locks, pub/sub messages and small queues, so no persistence is needed.
+4. Copy `global_config.example.json` to `global_config.json` if you want to change the SQLite path or Redis port.
+5. In PowerShell, from the extracted folder:
+
+```powershell
+.\scripts\start-all.ps1
+```
+
+On first run a random `forwarding.secret` is generated for Velocity and the backends. Logs go to `logs/`. Stop everything with:
+
+```powershell
+.\scripts\start-all.ps1 -Stop
+```
+
+Join with Minecraft Java **1.21.11** on `localhost:25565`.
+
+### Discord bot
+
+The bot shares the same SQLite database as the server. Create a `.env` file next to the executable:
+
+```env
+DISCORD_TOKEN=your-bot-token
+GUILD_ID=your-guild-id
+LINK_CHANNEL_ID=channel-where-/discord-link-works
+ADMIN_ROLE_IDS=comma,separated,role,ids
+SQLITE_PATH=data/justenoughhypixel.db
+```
+
+Then run `jeh-discord-bot.exe`. Slash commands are registered in the configured guild on startup.
+
+## Revamp progress
+
+The server still keeps every original feature and asset. The rewrite is done in phases so the game stays playable between changes:
+
+- [x] Docker removed, prebuilt jars and leaked config removed from the repo
+- [x] MongoDB replaced with SQLite (profiles, islands, worlds, Discord links, friend/party data, spawn spots, item cache)
+- [x] Node.js Discord bot rewritten in Rust on the same SQLite schema
+- [x] GitHub Actions builds both the server runtime bundle and the Windows bot executable
+- [ ] Group roles into a small number of processes for the 8 GB laptop profile (proxy+social, hub worlds, islands, dungeons)
+- [ ] Memory and tick-time pass: async island saves, lazy world loading, bounded caches, JVM flags and soak tests
+- [ ] Full feature-parity test pass and final docs/comment cleanup
+
+## Notes
+
+- Runtime data lives in `data/` and is ignored by git. Never commit `global_config.json`, `.env`, `forwarding.secret`, or `*.db`.
+- Java 25 is required by the Gradle toolchain and the runtime. The old README said 21; that was wrong.
+- `global_config.json`, the old committed proxy jars, and Docker files from the original repo were intentionally removed.
+
+## Credits
+
+Original project: [Ascent Skyblock](https://github.com/HajimeOnodera/Ascent) by HajimeOnodera and contributors. This revamp keeps the original gameplay content and assets and replaces the infrastructure around it. Hypixel SkyBlock is a game by Hypixel; this is a fan reimplementation.
