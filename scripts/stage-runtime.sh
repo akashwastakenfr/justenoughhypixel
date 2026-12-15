@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/dist/justenoughhypixel"
 rm -rf "$OUT"
-mkdir -p "$OUT/jars" "$OUT/plugins" "$OUT/scripts" "$OUT/configuration"
+mkdir -p "$OUT/jars" "$OUT/plugins" "$OUT/scripts" "$OUT/configuration" "$OUT/skyblock.dungeon"
 
 copy() {
   local src="$1" dst="$2"
