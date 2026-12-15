@@ -20,9 +20,12 @@ public final class RedisManager {
 
     private RedisManager(RedisConfig config) {
         JedisPoolConfig poolConfig = new JedisPoolConfig();
-        poolConfig.setMaxTotal(10);
-        poolConfig.setMaxIdle(5);
-        poolConfig.setMinIdle(1);
+        // Friend and party queue workers each hold a blocking BRPOP connection.
+        // They run inside the proxy JVM now, so the pool needs to cover all of
+        // them at once instead of assuming one process per service.
+        poolConfig.setMaxTotal(64);
+        poolConfig.setMaxIdle(16);
+        poolConfig.setMinIdle(2);
         poolConfig.setTestOnBorrow(true);
         poolConfig.setMaxWait(Duration.ofSeconds(5));
 

@@ -1,5 +1,6 @@
 package fun.ascent.skyblock.item;
 
+import fun.ascent.database.Database;
 import fun.ascent.database.ItemRepository;
 import fun.ascent.skyblock.item.api.HypixelItemFetcher;
 import fun.ascent.skyblock.item.items.ItemDefinition;
@@ -230,63 +231,99 @@ public class ItemRegistry {
     public static void init() {
         try {
             loadYamlOverrides();
-            long count = ItemRepository.getItemCount();
-            if (count > 0) {
-                LOGGER.info("Loading items from SQLite cache...");
-                List<Document> docs = ItemRepository.getAllItems();
-                List<Document> docsToUpdate = new ArrayList<>();
-                for (Document doc : docs) {
-                    SkyblockItemData data = deserializeData(doc);
-                    
-                    // Apply YAML override check to see if database needs sync
-                    Boolean overrideUnstackable = YAML_STACKABLE_OVERRIDES.get(data.id().toUpperCase());
-                    if (overrideUnstackable != null && overrideUnstackable != data.unstackable()) {
-                        // DB needs to be updated with the YAML override
-                        data = new SkyblockItemData(
-                                data.id(), data.name(), data.material(), data.rarity(), data.itemType(),
-                                data.skinValue(), data.npcSellPrice(), data.stats(), data.gemstoneSlotTypes(),
-                                data.soulbound(), data.dungeon(), data.glowing(), overrideUnstackable,
-                                data.color(), data.description(), data.itemModel()
-                        );
-                        docsToUpdate.add(serializeData(data));
-                    }
-                    
-                    ITEMS.put(data.id(), convert(data));
-                }
-                if (!docsToUpdate.isEmpty()) {
-                    LOGGER.info("Updating {} items in SQLite with YAML overrides...", docsToUpdate.size());
-                    ItemRepository.saveItems(docsToUpdate);
-                }
-                LOGGER.info("Loaded {} items from SQLite.", ITEMS.size());
-            } else {
-                LOGGER.info("SQLite cache empty, fetching items from Hypixel API...");
-                var rawItems = HypixelItemFetcher.fetchItems();
-                List<Document> docsToSave = new ArrayList<>();
-                for (SkyblockItemData data : rawItems) {
-                    // Apply YAML override to the newly fetched items
-                    Boolean overrideUnstackable = YAML_STACKABLE_OVERRIDES.get(data.id().toUpperCase());
-                    if (overrideUnstackable != null) {
-                        data = new SkyblockItemData(
-                                data.id(), data.name(), data.material(), data.rarity(), data.itemType(),
-                                data.skinValue(), data.npcSellPrice(), data.stats(), data.gemstoneSlotTypes(),
-                                data.soulbound(), data.dungeon(), data.glowing(), overrideUnstackable,
-                                data.color(), data.description(), data.itemModel()
-                        );
-                    }
-                    ITEMS.put(data.id(), convert(data));
-                    docsToSave.add(serializeData(data));
-                }
-                ItemRepository.saveItems(docsToSave);
-                LOGGER.info("Loaded and cached {} items from Hypixel API.", ITEMS.size());
-            }
+            ensureItemCacheLoaded();
             // Register YAML custom items now!
             loadYamlItems();
         } catch (Exception e) {
-            LOGGER.error("Failed to load items: {}", e.getMessage());
-            e.printStackTrace();
+            LOGGER.error("Failed to load items: {}", e.getMessage(), e);
         }
     }
 
+    /**
+     * Every server role starts at the same time on a fresh database. Without a
+     * lock all of them fetch the 5960-item Hypixel API dump and write it at
+     * once. One process fetches, the rest wait for the file lock and read SQLite.
+     */
+    private static void ensureItemCacheLoaded() throws Exception {
+        if (ItemRepository.getItemCount() > 0) {
+            loadItemsFromDatabase();
+            return;
+        }
+
+        java.nio.file.Path dbFile = java.nio.file.Path.of(Database.defaultPath()).toAbsolutePath();
+        java.nio.file.Path lockDir = dbFile.getParent() != null ? dbFile.getParent() : java.nio.file.Path.of(".");
+        java.nio.file.Files.createDirectories(lockDir);
+        java.nio.file.Path lockFile = lockDir.resolve("items-cache.lock");
+
+        try (java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(
+                lockFile,
+                java.nio.file.StandardOpenOption.CREATE,
+                java.nio.file.StandardOpenOption.WRITE);
+             java.nio.channels.FileLock ignored = channel.lock()) {
+            if (ItemRepository.getItemCount() > 0) {
+                LOGGER.info("Item cache was seeded by another process; loading from SQLite.");
+                loadItemsFromDatabase();
+            } else {
+                fetchItemsFromApi();
+            }
+        } catch (java.io.IOException lockError) {
+            LOGGER.warn("Could not acquire item cache lock ({}); continuing without cross-process lock.", lockError.getMessage());
+            if (ItemRepository.getItemCount() > 0) {
+                loadItemsFromDatabase();
+            } else {
+                fetchItemsFromApi();
+            }
+        }
+    }
+
+    private static void loadItemsFromDatabase() {
+        LOGGER.info("Loading items from SQLite cache...");
+        List<Document> docs = ItemRepository.getAllItems();
+        List<Document> docsToUpdate = new ArrayList<>();
+        for (Document doc : docs) {
+            SkyblockItemData data = deserializeData(doc);
+
+            // Apply YAML override check to see if database needs sync
+            Boolean overrideUnstackable = YAML_STACKABLE_OVERRIDES.get(data.id().toUpperCase());
+            if (overrideUnstackable != null && overrideUnstackable != data.unstackable()) {
+                data = new SkyblockItemData(
+                        data.id(), data.name(), data.material(), data.rarity(), data.itemType(),
+                        data.skinValue(), data.npcSellPrice(), data.stats(), data.gemstoneSlotTypes(),
+                        data.soulbound(), data.dungeon(), data.glowing(), overrideUnstackable,
+                        data.color(), data.description(), data.itemModel()
+                );
+                docsToUpdate.add(serializeData(data));
+            }
+
+            ITEMS.put(data.id(), convert(data));
+        }
+        if (!docsToUpdate.isEmpty()) {
+            LOGGER.info("Updating {} items in SQLite with YAML overrides...", docsToUpdate.size());
+            ItemRepository.saveItems(docsToUpdate);
+        }
+        LOGGER.info("Loaded {} items from SQLite.", ITEMS.size());
+    }
+
+    private static void fetchItemsFromApi() {
+        LOGGER.info("SQLite cache empty, fetching items from Hypixel API (other processes will wait)...");
+        var rawItems = HypixelItemFetcher.fetchItems();
+        List<Document> docsToSave = new ArrayList<>();
+        for (SkyblockItemData data : rawItems) {
+            Boolean overrideUnstackable = YAML_STACKABLE_OVERRIDES.get(data.id().toUpperCase());
+            if (overrideUnstackable != null) {
+                data = new SkyblockItemData(
+                        data.id(), data.name(), data.material(), data.rarity(), data.itemType(),
+                        data.skinValue(), data.npcSellPrice(), data.stats(), data.gemstoneSlotTypes(),
+                        data.soulbound(), data.dungeon(), data.glowing(), overrideUnstackable,
+                        data.color(), data.description(), data.itemModel()
+                );
+            }
+            ITEMS.put(data.id(), convert(data));
+            docsToSave.add(serializeData(data));
+        }
+        ItemRepository.saveItems(docsToSave);
+        LOGGER.info("Loaded and cached {} items from Hypixel API.", ITEMS.size());
+    }
     private static Document serializeData(SkyblockItemData data) {
         Document doc = new Document();
         doc.put("_id", data.id());

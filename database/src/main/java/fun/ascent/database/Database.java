@@ -165,6 +165,35 @@ public final class Database {
         }
     }
 
+    /**
+     * Writes many documents in one SQLite transaction. Used when seeding the
+     * item cache (thousands of rows) so startup does not do one fsync per item.
+     */
+    public static synchronized void putAll(String collection, java.util.Map<String, Document> documents) {
+        if (documents == null || documents.isEmpty()) return;
+        Connection conn = connection();
+        boolean previousAutoCommit = true;
+        try {
+            previousAutoCommit = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+            for (java.util.Map.Entry<String, Document> entry : documents.entrySet()) {
+                putRaw(conn, collection, entry.getKey(), entry.getValue());
+            }
+            conn.commit();
+        } catch (SQLException e) {
+            try {
+                conn.rollback();
+            } catch (SQLException ignored) {
+            }
+            throw new IllegalStateException("Failed to batch-save " + collection, e);
+        } finally {
+            try {
+                conn.setAutoCommit(previousAutoCommit);
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
     public static synchronized boolean delete(String collection, String id) {
         if (id == null) return false;
         try (PreparedStatement ps = connection().prepareStatement(

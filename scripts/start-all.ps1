@@ -25,7 +25,7 @@ $pidFile = Join-Path $root ".jeh-pids.json"
 if ($Stop) {
     if (Test-Path $pidFile) {
         Get-Content $pidFile | ConvertFrom-Json | ForEach-Object {
-            # taskkill /T also stops the java.exe child processes spawned by the hidden PowerShell wrapper
+            try { Stop-Process -Id $_.Pid -Force -ErrorAction SilentlyContinue } catch {}
             try { & taskkill.exe /PID $_.Pid /T /F 2>$null | Out-Null } catch {}
         }
         Remove-Item $pidFile -Force
@@ -50,22 +50,6 @@ if (-not (Test-Path $secretFile)) {
     Write-Host "Generated forwarding.secret"
 }
 
-$roles = [ordered]@{
-    "proxy"       = @{ Kind = "velocity"; Jar = "velocity.jar"; Xmx = "384M" }
-    "lobby"       = @{ Kind = "role"; Role = "lobby"; Xmx = "320M"; Port = 25567; Env = @{ ASCENT_SERVER_NAME = "lobby-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25567" } }
-    "hub"         = @{ Kind = "role"; Role = "hub"; Xmx = "640M"; Port = 25566; Env = @{ ASCENT_SERVER_NAME = "skyblock-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25566"; ASCENT_SERVER_TYPE = "HUB" } }
-    "island"      = @{ Kind = "role"; Role = "island"; Xmx = "1280M"; Port = 25568; Env = @{ ASCENT_SERVER_NAME = "island-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25568"; ASCENT_SERVER_TYPE = "ISLAND" } }
-    "dungeon-hub" = @{ Kind = "role"; Role = "dungeon-hub"; Xmx = "384M"; Port = 25569; Env = @{ ASCENT_SERVER_NAME = "dungeon-hub-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25569"; ASCENT_SERVER_TYPE = "DUNGEON_HUB" } }
-    "dungeon"     = @{ Kind = "role"; Role = "dungeon"; Xmx = "512M"; Port = 25570; Env = @{ ASCENT_SERVER_NAME = "dungeon-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25570"; ASCENT_SERVER_TYPE = "DUNGEON" } }
-}
-
-if ($Only.Count -eq 0) {
-    # Friend and party services run inside the proxy JVM now.
-    $selected = @("proxy", "lobby", "hub", "island", "dungeon-hub", "dungeon")
-} else {
-    $selected = $Only
-}
-
 function Test-LocalPort([string]$HostName, [int]$Port) {
     $client = New-Object System.Net.Sockets.TcpClient
     try {
@@ -82,6 +66,22 @@ function Test-LocalPort([string]$HostName, [int]$Port) {
     }
 }
 
+$roles = [ordered]@{
+    "proxy"       = @{ Kind = "velocity"; Jar = "velocity.jar"; Xmx = "384M" }
+    "lobby"       = @{ Kind = "role"; Role = "lobby"; Xmx = "320M"; Env = @{ ASCENT_SERVER_NAME = "lobby-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25567" } }
+    "hub"         = @{ Kind = "role"; Role = "hub"; Xmx = "640M"; Env = @{ ASCENT_SERVER_NAME = "skyblock-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25566"; ASCENT_SERVER_TYPE = "HUB" } }
+    "island"      = @{ Kind = "role"; Role = "island"; Xmx = "1280M"; Env = @{ ASCENT_SERVER_NAME = "island-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25568"; ASCENT_SERVER_TYPE = "ISLAND" } }
+    "dungeon-hub" = @{ Kind = "role"; Role = "dungeon-hub"; Xmx = "384M"; Env = @{ ASCENT_SERVER_NAME = "dungeon-hub-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25569"; ASCENT_SERVER_TYPE = "DUNGEON_HUB" } }
+    "dungeon"     = @{ Kind = "role"; Role = "dungeon"; Xmx = "512M"; Env = @{ ASCENT_SERVER_NAME = "dungeon-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25570"; ASCENT_SERVER_TYPE = "DUNGEON" } }
+}
+
+if ($Only.Count -eq 0) {
+    # Friend and party services run inside the proxy JVM now.
+    $selected = @("proxy", "lobby", "hub", "island", "dungeon-hub", "dungeon")
+} else {
+    $selected = $Only
+}
+
 $started = @()
 
 # Start the bundled lightweight Redis-compatible broker if nothing is listening.
@@ -92,7 +92,7 @@ if (-not (Test-LocalPort $RedisHost $RedisPort) -and (Test-Path $redisExe)) {
     $redisProc = Start-Process -FilePath $redisExe -ArgumentList $redisArgs -WorkingDirectory (Split-Path -Parent $redisExe) -PassThru -WindowStyle Hidden -RedirectStandardOutput $redisLog -RedirectStandardError "$redisLog.err"
     $started += [pscustomobject]@{ Role = "redis"; Pid = $redisProc.Id; Log = $redisLog }
     Write-Host ("started {0,-12} pid {1} (bundled ephemeral broker)" -f "redis", $redisProc.Id)
-    Start-Sleep -Milliseconds 500
+    Start-Sleep -Milliseconds 400
 } elseif (-not (Test-LocalPort $RedisHost $RedisPort)) {
     Write-Warning "No Redis-compatible server is listening on $RedisHost`:$RedisPort and tools/redis/redis-server.exe is missing."
 }
@@ -101,30 +101,42 @@ foreach ($name in $selected) {
     if (-not $roles.Contains($name)) { Write-Warning "Unknown role '$name', skipping"; continue }
     $role = $roles[$name]
 
-    $envParts = @(
-        "`$env:SQLITE_PATH='$SqlitePath'",
-        "`$env:REDIS_HOST='$RedisHost'",
-        "`$env:REDIS_PORT='$RedisPort'"
-    )
-    if ($role.ContainsKey("Env")) {
-        foreach ($k in $role.Env.Keys) { $envParts += "`$env:$k='$($role.Env[$k])'" }
-    }
-
     $jvm = @("-Xms64M", "-Xmx$($role.Xmx)", "-XX:+UseG1GC", "-XX:+ExitOnOutOfMemoryError", "--enable-native-access=ALL-UNNAMED")
     if ($role.Kind -eq "velocity") {
-        $run = "& 'java' $($jvm -join ' ') -jar '$($role.Jar)'"
+        $appArgs = @("-jar", $role.Jar)
     } else {
-        $run = "& 'java' $($jvm -join ' ') -cp 'jars/JustEnoughHypixelServer.jar' fun.ascent.server.Bootstrap $($role.Role)"
+        $appArgs = @("-cp", "jars/JustEnoughHypixelServer.jar", "fun.ascent.server.Bootstrap", $role.Role)
     }
-    $log = Join-Path $root "logs/$name.log"
-    $cmd = ($envParts -join "; ") + "; " + $run + " *> '$log'"
 
-    $proc = Start-Process -FilePath "powershell.exe" -ArgumentList "-NoProfile", "-Command", $cmd -WorkingDirectory $root -PassThru -WindowStyle Hidden
+    # Set child environment, start java.exe directly (so the saved PID is the real
+    # process), then restore the previous environment for the next role.
+    $wanted = @{
+        SQLITE_PATH = $SqlitePath
+        REDIS_HOST = $RedisHost
+        REDIS_PORT = "$RedisPort"
+    }
+    if ($role.ContainsKey("Env")) { $role.Env.GetEnumerator() | ForEach-Object { $wanted[$_.Key] = $_.Value } }
+
+    $previous = @{}
+    foreach ($key in $wanted.Keys) {
+        $previous[$key] = [Environment]::GetEnvironmentVariable($key, "Process")
+        [Environment]::SetEnvironmentVariable($key, $wanted[$key], "Process")
+    }
+
+    $log = Join-Path $root "logs/$name.log"
+    $errLog = Join-Path $root "logs/$name.err.log"
+    $allArgs = $jvm + $appArgs
+    $proc = Start-Process -FilePath "java" -ArgumentList $allArgs -WorkingDirectory $root -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError $errLog
+
+    foreach ($key in $wanted.Keys) {
+        [Environment]::SetEnvironmentVariable($key, $previous[$key], "Process")
+    }
+
     $started += [pscustomobject]@{ Role = $name; Pid = $proc.Id; Log = $log }
     Write-Host ("started {0,-12} pid {1} xmx {2}" -f $name, $proc.Id, $role.Xmx)
-    Start-Sleep -Milliseconds 600
+    Start-Sleep -Milliseconds 400
 }
 
 $started | ConvertTo-Json | Set-Content $pidFile
-Write-Host "`nLogs in $root\logs. Stop with: .\scripts\start-all.ps1 -Stop"
-Write-Host "Make sure a local Redis-compatible server is running on $RedisHost`:$RedisPort."
+Write-Host "`nLogs in $root\logs (stdout: *.log, stderr: *.err.log). Stop with: .\scripts\start-all.ps1 -Stop"
+Write-Host "First launch on a new database fetches the item cache once (~30s); other roles wait for it."
