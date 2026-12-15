@@ -38,11 +38,18 @@ jobs:
       - name: Stage runtime bundle
         run: bash scripts/stage-runtime.sh
 
+      - name: Compress runtime bundle (LZMA2)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq p7zip-full
+          7z a -t7z -m0=lzma2 -mx=9 -mfb=273 -md=64m -mqs=on dist/justenoughhypixel-runtime.7z ./dist/justenoughhypixel
+          ls -lh dist/justenoughhypixel-runtime.7z
+
       - name: Upload runtime bundle
         uses: actions/upload-artifact@v4
         with:
           name: justenoughhypixel-runtime
-          path: dist/justenoughhypixel-runtime.zip
+          path: dist/justenoughhypixel-runtime.7z
           if-no-files-found: error
 
   discord-bot:
@@ -96,7 +103,7 @@ jobs:
           NOTES="Rolling build from ${GITHUB_SHA}.
 
           Run artifacts (no Docker, no local Gradle):
-          - \`justenoughhypixel-runtime.zip\` - server jars, assets, configs, PowerShell launcher
+          - \`justenoughhypixel-runtime.7z\` - shared server jar, proxy plugin, assets, configs, PowerShell launcher (extract with 7-Zip or WinRAR)
           - \`jeh-discord-bot.exe\` - Rust Discord bot (Poise + Serenity, SQLite)
 
           Commit: ${GITHUB_SHA}"
@@ -105,5 +112,7 @@ jobs:
           else
             gh release edit nightly --notes "$NOTES"
           fi
-          gh release upload nightly dist/justenoughhypixel-runtime.zip dist/jeh-discord-bot.exe --clobber
+          gh release upload nightly dist/justenoughhypixel-runtime.7z dist/jeh-discord-bot.exe --clobber
+          # remove the old fat zip asset if it exists from earlier nightly builds
+          gh release delete-asset nightly justenoughhypixel-runtime.zip -y 2>/dev/null || true
 

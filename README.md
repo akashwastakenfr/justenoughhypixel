@@ -54,9 +54,9 @@ JustEnoughHypixel started as a fork of [Ascent Skyblock](https://github.com/Haji
 Builds happen on GitHub Actions. Your PC only downloads the runtime bundle and runs it with the JDK 25 that is already installed.
 
 1. Open the latest [Nightly release](../../releases/tag/nightly) and download:
-   - `justenoughhypixel-runtime.zip` (server jars, assets, configs, launcher)
+   - `justenoughhypixel-runtime.7z` (shared server jar, proxy plugin, assets, configs, launcher)
    - `jeh-discord-bot.exe` (optional Discord bot)
-2. Extract the zip somewhere with a few GB free.
+2. Extract the archive somewhere with a few GB free (7-Zip or WinRAR; Windows 11 also opens `.7z` natively).
 3. Start a local Redis-compatible server on `127.0.0.1:6379`. It only stores ephemeral pings, locks, pub/sub messages and small queues, so no persistence is needed.
 4. Copy `global_config.example.json` to `global_config.json` if you want to change the SQLite path or Redis port.
 5. In PowerShell, from the extracted folder:

@@ -15,31 +15,18 @@ copy() {
   cp -r "$src" "$dst"
 }
 
-# Built server jars (all produced by `./gradlew build`)
-for jar in \
-  core-lobby/build/libs/CoreLobby.jar \
-  core-skyblock/build/libs/CoreSkyblock.jar \
-  core-proxy/build/libs/CoreProxy.jar \
-  discord-sync/build/libs/DiscordSync.jar \
-  loader/build/libs/AscentLoader.jar \
-  service.friend/build/libs/FriendService.jar \
-  service.party/build/libs/PartyService.jar \
-  skyblock.dungeon/build/libs/SkyblockDungeon.jar \
-  skyblock.dungeon_hub/build/libs/DungeonHub.jar \
-  skyblock.hub/build/libs/SkyblockHub.jar \
-  skyblock.island/build/libs/SkyblockIsland.jar
-do
-  copy "$ROOT/$jar" "$OUT/jars/"
-done
+# One shared server classpath for all Minestom roles (hub, island, dungeon,
+# dungeon hub, lobby). Dependencies are shipped once instead of once per role.
+copy "$ROOT/server/build/libs/JustEnoughHypixelServer.jar" "$OUT/jars/"
 
 # Proxy runtime (Velocity runs from the runtime root)
 copy "$ROOT/proxy/velocity-3.5.0-SNAPSHOT-593.jar" "$OUT/velocity.jar"
 copy "$ROOT/proxy/velocity.toml" "$OUT/velocity.toml"
 copy "$ROOT/proxy/lang" "$OUT/lang"
+# One merged plugin jar: CoreProxy + DiscordSync commands + embedded social services.
 cp "$ROOT/core-proxy/build/libs/CoreProxy.jar" "$OUT/plugins/CoreProxy.jar"
-cp "$ROOT/discord-sync/build/libs/DiscordSync.jar" "$OUT/plugins/DiscordSync.jar"
 
-# Game assets and data-driven content (kept intact)
+# Game assets and data-driven content (kept intact; the archive handles compression)
 copy "$ROOT/maps" "$OUT/maps"
 copy "$ROOT/configuration/." "$OUT/configuration/"
 copy "$ROOT/skyblock.dungeon/akyblockResources" "$OUT/skyblock.dungeon/akyblockResources"
@@ -53,10 +40,10 @@ JustEnoughHypixel runtime bundle
 ================================
 Built automatically on GitHub Actions. Nothing needs to be compiled locally.
 
-1. Copy global_config.example.json to global_config.json and adjust paths if needed.
+1. Copy global_config.example.json to global_config.json if you want custom paths.
 2. Start a local Redis-compatible server on 127.0.0.1:6379 (ephemeral only).
 3. Run scripts/start-all.ps1 from this folder (PowerShell).
-   The script generates proxy/forwarding.secret on first run.
+   The script generates forwarding.secret on first run.
 4. Connect with Minecraft Java 1.21.11 to localhost:25565.
 
 Environment variables:
@@ -69,10 +56,4 @@ Discord bot (optional):
   ADMIN_ROLE_IDS and SQLITE_PATH pointing at the same database file.
 EOF
 
-cd "$ROOT/dist"
-if [ -f "$ROOT/discord-bot/target/release/jeh-discord-bot.exe" ]; then
-  cp "$ROOT/discord-bot/target/release/jeh-discord-bot.exe" "$OUT/"
-fi
-rm -f justenoughhypixel-runtime.zip
-zip -qr justenoughhypixel-runtime.zip justenoughhypixel
-echo "Runtime bundle: $ROOT/dist/justenoughhypixel-runtime.zip ($(du -h "$ROOT/dist/justenoughhypixel-runtime.zip" | cut -f1))"
+echo "Staged runtime directory: $OUT ($(du -sh "$OUT" | cut -f1) raw)"

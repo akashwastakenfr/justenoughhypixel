@@ -6,6 +6,7 @@ import fun.ascent.common.party.PendingParty;
 import fun.ascent.common.party.events.*;
 import fun.ascent.common.party.events.response.*;
 import fun.ascent.common.service.FromServiceChannels;
+import fun.ascent.common.service.ServiceType;
 import fun.ascent.common.service.redis.ServiceToServerManager;
 import org.json.JSONObject;
 
@@ -536,7 +537,7 @@ public class PartyCache {
         message.put("eventData", event.getSerializer().serialize(event));
         message.put("participants", event.getParticipants());
 
-        ServiceToServerManager.sendToAllServers(FromServiceChannels.PROPAGATE_PARTY_EVENT, message);
+        ServiceToServerManager.sendToAllServers(ServiceType.PARTY, FromServiceChannels.PROPAGATE_PARTY_EVENT, message);
     }
 
     private static void sendErrorToPlayer(UUID playerUUID, String message) {
@@ -548,7 +549,7 @@ public class PartyCache {
         messageData.put("playerUUID", playerUUID.toString());
         messageData.put("message", message);
 
-        ServiceToServerManager.sendToAllServers(FromServiceChannels.SEND_MESSAGE, messageData);
+        ServiceToServerManager.sendToAllServers(ServiceType.PARTY, FromServiceChannels.SEND_MESSAGE, messageData);
     }
 }
 

@@ -14,15 +14,29 @@ public class ServiceToServerManager {
     }
 
     public static void sendToAllServers(FromServiceChannels channel, JSONObject message) {
+        if (currentServiceType == null) {
+            throw new IllegalStateException("ServiceToServerManager was not initialized");
+        }
+        sendToAllServers(currentServiceType, channel, message);
+    }
+
+    public static void sendToAllServers(ServiceType type, FromServiceChannels channel, JSONObject message) {
         String channelName = "service_broadcast_" + channel.getChannelName();
-        String messageContent = currentServiceType.name() + ";" + UUID.randomUUID() + ";" + message.toString();
+        String messageContent = type.name() + ";" + UUID.randomUUID() + ";" + message.toString();
 
         ServiceRedisManager.publish(channelName, messageContent);
     }
 
     public static void sendToServer(UUID serverUUID, FromServiceChannels channel, JSONObject message) {
+        if (currentServiceType == null) {
+            throw new IllegalStateException("ServiceToServerManager was not initialized");
+        }
+        sendToServer(currentServiceType, serverUUID, channel, message);
+    }
+
+    public static void sendToServer(ServiceType type, UUID serverUUID, FromServiceChannels channel, JSONObject message) {
         String channelName = "service_" + channel.getChannelName() + "_" + serverUUID.toString();
-        String messageContent = currentServiceType.name() + ";" + UUID.randomUUID() + ";" + message.toString();
+        String messageContent = type.name() + ";" + UUID.randomUUID() + ";" + message.toString();
 
         ServiceRedisManager.publish(channelName, messageContent);
     }
