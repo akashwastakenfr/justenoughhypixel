@@ -14,17 +14,17 @@ out/
 target/
 dist/
 
-# Runtime state & secrets
-global_config.json
-.env
-.env.*
-forwarding.secret
-proxy/forwarding.secret
-proxy/plugins/
-proxy/logs/
-logs/
-run-logs/
-data/
+# Runtime state & secrets (anchored so source/assets "data" folders are tracked)
+/global_config.json
+/.env
+/.env.*
+/forwarding.secret
+/proxy/forwarding.secret
+/proxy/plugins/
+/proxy/logs/
+/logs/
+/run-logs/
+/data/
 *.db
 *.db-wal
 *.db-shm

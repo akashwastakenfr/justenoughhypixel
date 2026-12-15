@@ -82,9 +82,11 @@ fn base_embed(color: u32) -> CreateEmbed {
     CreateEmbed::new().color(color).timestamp(Timestamp::now())
 }
 
-fn field_value(value: impl Into<String>) -> String {
-    let value = value.into();
-    if value.is_empty() { "Unknown".to_string() } else { value }
+fn field_value(value: Option<String>) -> String {
+    match value {
+        Some(v) if !v.is_empty() => v,
+        _ => "Unknown".to_string(),
+    }
 }
 
 fn ts_date(ms: Option<i64>) -> String {
