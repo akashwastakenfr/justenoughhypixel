@@ -210,8 +210,6 @@ public abstract class SkyblockMobEntity extends EntityCreature {
         if (!getPassengers().contains(nameplate)) {
             addPassenger(nameplate);
         }
-
-        nameplate.teleport(getPosition());
     }
 
     private void pushOverlappingMobs() {

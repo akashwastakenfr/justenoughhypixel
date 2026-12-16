@@ -1,5 +1,7 @@
 package fun.ascent.skyblock.menus.command.blockGui;
 
+import fun.ascent.skyblock.enchantment.EnchantmentNBT;
+import fun.ascent.skyblock.enchantment.EnchantmentRegistry;
 import fun.ascent.skyblock.item.ItemNBT;
 import fun.ascent.skyblock.item.ItemRegistry;
 import fun.ascent.skyblock.item.ItemType;
@@ -24,6 +26,7 @@ import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -174,7 +177,8 @@ public class AnvilMenu {
         setDecoPanes(inv, false, false, false);
     }
 
-    private sealed interface AnvilAction permits AnvilAction.Recombobulate, AnvilAction.ApplyReforge, AnvilAction.ApplyHotPotato, AnvilAction.ApplyArtOfPeace {
+    private sealed interface AnvilAction permits AnvilAction.CombineEnchants, AnvilAction.Recombobulate, AnvilAction.ApplyReforge, AnvilAction.ApplyHotPotato, AnvilAction.ApplyArtOfPeace {
+        record CombineEnchants(Map<String, Integer> enchantments) implements AnvilAction {}
         record Recombobulate() implements AnvilAction {}
         record ApplyReforge(Reforge reforge) implements AnvilAction {}
         record ApplyHotPotato() implements AnvilAction {}
@@ -249,6 +253,34 @@ public class AnvilMenu {
             return new AnvilAction.ApplyArtOfPeace();
         }
 
+        if (base.isEnchantable() && (sacrificeId.equals("ENCHANTED_BOOK") || sacrificeId.equals(upgradeId))) {
+            Map<String, Integer> sacrificeEnchants = EnchantmentNBT.getEnchantments(sacrifice);
+            if (!sacrificeEnchants.isEmpty()) {
+                Map<String, Integer> merged = new LinkedHashMap<>(EnchantmentNBT.getEnchantments(upgrade));
+                boolean changed = false;
+                for (Map.Entry<String, Integer> entry : sacrificeEnchants.entrySet()) {
+                    EnchantmentRegistry registry = EnchantmentRegistry.fromKey(entry.getKey());
+                    if (registry == null) continue;
+                    int maxLevel = registry.getEnchantment().getMaxLevel();
+                    int sacrificeLevel = Math.min(entry.getValue(), maxLevel);
+                    int upgradeLevel = merged.getOrDefault(entry.getKey(), 0);
+                    int combined;
+                    if (upgradeLevel == 0) {
+                        combined = sacrificeLevel;
+                    } else if (upgradeLevel == sacrificeLevel && upgradeLevel < maxLevel) {
+                        combined = upgradeLevel + 1;
+                    } else {
+                        combined = Math.max(upgradeLevel, sacrificeLevel);
+                    }
+                    if (combined != upgradeLevel) {
+                        merged.put(entry.getKey(), combined);
+                        changed = true;
+                    }
+                }
+                if (changed) return new AnvilAction.CombineEnchants(merged);
+            }
+        }
+
         if (!base.isReforgeable()) return null;
         Reforge reforge = ReforgeStoneRegistry.getReforgeForStone(sacrificeId);
         if (reforge == null || !reforge.canApplyTo(base.getItemType())) return null;
@@ -266,6 +298,9 @@ public class AnvilMenu {
         SkyblockItem.Builder builder = base.toBuilder();
 
         switch (action) {
+            case AnvilAction.CombineEnchants(Map<String, Integer> enchantments) -> {
+                return EnchantmentNBT.setEnchantments(upgradeItem, player, enchantments);
+            }
             case AnvilAction.Recombobulate() -> {
                 builder.recombobulated(true).hotPotatoCount(currentHpb).artOfPeace(ItemNBT.hasArtOfPeace(upgradeItem));
                 String existingModifier = ItemNBT.getModifier(upgradeItem);

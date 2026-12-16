@@ -61,7 +61,7 @@ public class FullParty implements Party {
             public FullParty deserialize(String json) {
                 JSONObject jsonObject = new JSONObject(json);
                 UUID uuid = UUID.fromString(jsonObject.getString("uuid"));
-                List<Member> members = jsonObject.getJSONArray("members").toList().stream()
+                List<Member> members = new ArrayList<>(jsonObject.getJSONArray("members").toList().stream()
                     .map(member -> {
                         Map<String, Object> memberObject = (Map<String, Object>) member;
 
@@ -70,13 +70,13 @@ public class FullParty implements Party {
                             Role.valueOf(memberObject.get("role").toString()),
                             memberObject.get("joined").toString().equals("true")
                         );
-                    }).toList();
+                    }).toList());
                 return new FullParty(uuid, members);
             }
 
             @Override
             public FullParty clone(FullParty value) {
-                return new FullParty(value.uuid, value.members);
+                return new FullParty(value.uuid, new ArrayList<>(value.members));
             }
         };
     }

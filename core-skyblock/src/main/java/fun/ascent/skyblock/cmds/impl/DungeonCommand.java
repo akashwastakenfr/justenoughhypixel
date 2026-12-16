@@ -37,8 +37,12 @@ public class DungeonCommand extends Command {
                 player.sendMessage("§cDungeon system is not initialized on this server.");
             }
         } else {
-            // Transfer to dungeon server
-            String targetServer = ServerLookup.findAnyByPrefix("dungeon-");
+            // Transfer to dungeon server (never the dungeon hub)
+            String targetServer = fun.ascent.common.redis.ServerLookup.findByPrefix("dungeon-").stream()
+                    .map(fun.ascent.common.redis.ServerPing::serverName)
+                    .filter(n -> n != null && !n.startsWith("dungeon-hub"))
+                    .findFirst()
+                    .orElse(null);
             if (targetServer == null) {
                 player.sendMessage("§cDungeon server is currently offline!");
                 return;

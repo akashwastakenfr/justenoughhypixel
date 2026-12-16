@@ -68,7 +68,7 @@ public final class BestiaryService {
         String transition = oldTier == 0
                 ? "<aqua>" + family.displayName() + " " + newRoman
                 : "<aqua>" + family.displayName() + " <dark_gray>" + oldRoman + " -> <aqua>" + newRoman;
-        String border = "<dark_aqua><bold>" + "▬".repeat(38);
+        String border = "<dark_aqua><bold>" + "-".repeat(38);
 
         player.sendMessage(text(border));
         player.sendMessage(text("  <gold><bold>BESTIARY"));

@@ -39,6 +39,12 @@ public class AspectOfTheDragon implements ItemDefinition {
     @Override
     public void onRightClick(SkyblockPlayer player) {
         if (player.getInstance() == null) return;
+        player.playSound(net.kyori.adventure.sound.Sound.sound(
+                net.kyori.adventure.key.Key.key("entity.ender_dragon.growl"),
+                net.kyori.adventure.sound.Sound.Source.PLAYER, 1f, 0.8f));
+        player.playSound(net.kyori.adventure.sound.Sound.sound(
+                net.kyori.adventure.key.Key.key("entity.generic.explode"),
+                net.kyori.adventure.sound.Sound.Source.PLAYER, 1f, 1f));
         for (Entity entity : player.getInstance().getNearbyEntities(player.getPosition(), 6)) {
             if (!(entity instanceof SkyblockMobEntity mob) || mob.isRemoved()) continue;
             double dx = mob.getPosition().x() - player.getPosition().x();

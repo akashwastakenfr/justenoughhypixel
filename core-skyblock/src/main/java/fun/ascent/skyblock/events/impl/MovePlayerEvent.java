@@ -65,8 +65,6 @@ public class MovePlayerEvent extends SEvent<PlayerMoveEvent> {
             Pos respawn = sbPlayer.getRespawnPoint();
             if (respawn != null) {
                 sbPlayer.teleport(respawn);
-            } else if (WorldHandler.getLobby() != null) {
-                sbPlayer.teleport(WorldHandler.getLobbySpawn());
             }
             sbPlayer.sendActionBar(fun.ascent.common.StringUtility.text("<red>You fell into the void!"));
             return;

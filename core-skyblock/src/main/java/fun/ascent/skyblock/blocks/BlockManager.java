@@ -15,6 +15,8 @@ import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
 
 import fun.ascent.skyblock.entity.display.DroppedItemEntity;
+import fun.ascent.skyblock.enchantment.EnchantmentNBT;
+import fun.ascent.skyblock.enchantment.EnchantmentRegistry;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.ItemStack;
@@ -379,6 +381,8 @@ public class BlockManager {
         if (enchants != null && enchants.enchantments().containsKey(Enchantment.SILK_TOUCH)) {
             hasSilkTouch = true;
         }
+        int fortuneEnchantLevel = EnchantmentNBT.getEnchantmentLevel(handItem, EnchantmentRegistry.FORTUNE);
+        int efficiencyEnchantLevel = EnchantmentNBT.getEnchantmentLevel(handItem, EnchantmentRegistry.EFFICIENCY);
 
         SkyblockBlock sbBlock = getBlock(Material.fromKey(brokenBlock.key()), regionType);
 
@@ -453,12 +457,12 @@ public class BlockManager {
         // Calculate drop amount with fortune
         int dropAmount = sbBlock.baseDropAmount;
         if (sbBlock.fortuneApplicable && player.getActiveProfileData() != null) {
-            double fortune = 0;
+            double fortune = fortuneEnchantLevel * 10.0;
             try {
                 switch (sbBlock.skillType) {
-                    case MINING -> fortune = player.playerStat(Stats.MINING_FORTUNE);
-                    case FARMING -> fortune = player.playerStat(Stats.FARMING_FORTUNE);
-                    case FORAGING -> fortune = player.playerStat(Stats.FORAGING_FORTUNE);
+                    case MINING -> fortune += player.playerStat(Stats.MINING_FORTUNE);
+                    case FARMING -> fortune += player.playerStat(Stats.FARMING_FORTUNE);
+                    case FORAGING -> fortune += player.playerStat(Stats.FORAGING_FORTUNE);
                     default -> throw new IllegalArgumentException("Unexpected value: " + sbBlock.skillType);
                 }
             } catch (NullPointerException ignored) {

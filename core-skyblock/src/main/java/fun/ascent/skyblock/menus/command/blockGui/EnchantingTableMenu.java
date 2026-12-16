@@ -88,7 +88,11 @@ public final class EnchantingTableMenu {
 
     public static void open(SkyblockPlayer player, Instance instance, Point tablePos) {
         int power = computeBookshelfPower(instance, tablePos);
-        new EnchantingTableMenu(player, power).init();
+        open(player, power);
+    }
+
+    public static void open(SkyblockPlayer player, int bookshelfPower) {
+        new EnchantingTableMenu(player, Math.min(bookshelfPower, 60)).init();
     }
 
     public static int computeBookshelfPower(Instance instance, Point pos) {

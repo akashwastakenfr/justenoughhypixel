@@ -35,5 +35,8 @@ public class RogueSword implements ItemDefinition {
     @Override
     public void onRightClick(SkyblockPlayer player) {
         player.applyEffect("rogue_sword_speed", Map.of(Stats.SPEED, 100.0), 30);
+        player.playSound(net.kyori.adventure.sound.Sound.sound(
+                net.kyori.adventure.key.Key.key("entity.player.levelup"),
+                net.kyori.adventure.sound.Sound.Source.PLAYER, 1f, 1.5f));
     }
 }

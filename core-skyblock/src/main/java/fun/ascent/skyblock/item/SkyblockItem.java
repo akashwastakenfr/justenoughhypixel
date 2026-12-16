@@ -443,7 +443,8 @@ public class SkyblockItem {
                     lore.add(enchLine.toString().trim());
                     enchLine = new StringBuilder();
                 }
-                enchLine.append("<blue>").append(entry.getKey()).append(" ").append(entry.getValue()).append("  ");
+                enchLine.append("<blue>").append(entry.getKey()).append(" ")
+                        .append(fun.ascent.common.StringUtility.getAsRomanNumeral(entry.getValue())).append("  ");
                 count++;
             }
             if (!enchLine.toString().isBlank()) lore.add(enchLine.toString().trim());

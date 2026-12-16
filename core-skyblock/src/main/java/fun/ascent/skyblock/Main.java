@@ -33,6 +33,7 @@ import fun.ascent.skyblock.calendar.Calendar;
 import fun.ascent.skyblock.shop.ShopRegistry;
 import fun.ascent.skyblock.world.region.RegionListener;
 import fun.ascent.skyblock.world.region.RegionManager;
+import fun.ascent.skyblock.world.NecronArmorEffect;
 import net.minestom.server.MinecraftServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -86,6 +87,8 @@ public class Main {
         if (DungeonServiceRegistry.get() != null) {
             DungeonServiceRegistry.get().initialize();
         }
+
+        NecronArmorEffect.start();
 
         LOGGER.info("Core SkyBlock initialized successfully!");
     }

@@ -45,8 +45,14 @@ public class Hyperion implements ItemDefinition {
 
     @Override
     public void onRightClick(SkyblockPlayer player) {
+        player.playSound(net.kyori.adventure.sound.Sound.sound(
+                net.kyori.adventure.key.Key.key("entity.wither.spawn"),
+                net.kyori.adventure.sound.Sound.Source.PLAYER, 1f, 1f));
         ItemTeleport.teleport(player, 10, false);
         if (player.getInstance() == null) return;
+        player.playSound(net.kyori.adventure.sound.Sound.sound(
+                net.kyori.adventure.key.Key.key("entity.generic.explode"),
+                net.kyori.adventure.sound.Sound.Source.PLAYER, 1f, 1f));
         for (Entity entity : player.getInstance().getNearbyEntities(player.getPosition(), 6)) {
             if (entity instanceof SkyblockMobEntity mob && !mob.isRemoved()) {
                 mob.damage(new Damage(DamageType.MAGIC, player, player, player.getPosition(), 10000f));

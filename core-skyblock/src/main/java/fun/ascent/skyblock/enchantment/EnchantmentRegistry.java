@@ -39,7 +39,7 @@ public enum EnchantmentRegistry {
     }
 
     public String getKey() {
-        return name().toLowerCase();
+        return displayName.toLowerCase(java.util.Locale.ROOT).replace(' ', '_');
     }
 
     public static List<EnchantmentRegistry> forItemType(ItemType type) {

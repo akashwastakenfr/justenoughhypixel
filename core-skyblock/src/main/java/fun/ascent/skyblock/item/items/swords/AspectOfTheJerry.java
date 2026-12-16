@@ -35,5 +35,8 @@ public class AspectOfTheJerry implements ItemDefinition {
     @Override
     public void onRightClick(SkyblockPlayer player) {
         player.sendMessage(text("<green>Jerry!"));
+        player.playSound(net.kyori.adventure.sound.Sound.sound(
+                net.kyori.adventure.key.Key.key("entity.villager.ambient"),
+                net.kyori.adventure.sound.Sound.Source.PLAYER, 1f, 1.3f));
     }
 }

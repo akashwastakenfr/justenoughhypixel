@@ -59,13 +59,13 @@ public class SkillListeners {
         SkillType type = event.skillType();
         int newLevel = event.newLevel();
 
-        String border = "<dark_aqua><bold>" + "▬".repeat(38);
+        String border = "<dark_aqua><bold>" + "-".repeat(38);
         String oldRoman = SkillReward.toRoman(event.oldLevel());
         String newRoman = SkillReward.toRoman(newLevel);
 
         String arrow = oldRoman.isEmpty() ? "<yellow>" + newRoman : oldRoman + "<dark_gray>➜<yellow>" + newRoman;
 
-        player.sendMessage(border);
+        player.sendMessage(text(border));
 
         Component levelMsg = text("  <aqua><bold>SKILL LEVEL UP <dark_aqua>" + type.getDisplayName() + " <dark_gray>" + arrow)
                 .hoverEvent(HoverEvent.showText(text("<yellow>Click to view your " + type.getDisplayName() + " progress")))
@@ -84,7 +84,7 @@ public class SkillListeners {
             player.sendMessage(text("    <gray>No rewards"));
         }
 
-        player.sendMessage(border);
+        player.sendMessage(text(border));
     }
 }
 

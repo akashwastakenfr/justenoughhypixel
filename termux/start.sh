@@ -81,6 +81,11 @@ fi
 # ---- 3. Backend roles (inside proot Ubuntu + Linux JDK 25) ----
 start_role() {
     local name="$1" role="$2" type="$3" port="$4" heap="$5"
+    local broadcast_name="$name"
+    case "$name" in
+        dungeon-hub) broadcast_name="dungeon-hub-1" ;;
+        dungeon) broadcast_name="dungeon-1" ;;
+    esac
     if pid_alive "$name"; then
         echo "  $name already running (pid $(pid_of "$name"))"
         return 0
@@ -91,7 +96,7 @@ start_role() {
     fi
     ( cd "$ROOT" && ASCENT_RUNTIME="$ROOT" JAVA_BIN="$HOME/tools/jdk25/bin/java" \
         nohup proot-distro login ubuntu -- bash "$SCRIPT_DIR/run-game-inside.sh" \
-        "$role" "$heap" "$name" "$type" "$port" \
+        "$role" "$heap" "$broadcast_name" "$type" "$port" \
         > "$LOGS/$name.log" 2>&1 < /dev/null & echo $! > "$DATA/$name.pid" )
     echo "  starting $name on $port (heap ${heap}m, pid $(pid_of "$name"))"
 }

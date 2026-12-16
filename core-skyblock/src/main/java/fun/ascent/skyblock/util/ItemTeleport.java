@@ -1,6 +1,8 @@
 package fun.ascent.skyblock.util;
 
 import fun.ascent.skyblock.player.SkyblockPlayer;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.instance.Instance;
@@ -70,6 +72,7 @@ public final class ItemTeleport {
 
         player.teleport(destination);
         player.setVelocity(Vec.ZERO);
+        player.playSound(Sound.sound(Key.key("entity.enderman.teleport"), Sound.Source.PLAYER, 1f, 1f));
         return true;
     }
 
@@ -118,6 +121,7 @@ public final class ItemTeleport {
 
         player.teleport(destination);
         player.setVelocity(Vec.ZERO);
+        player.playSound(Sound.sound(Key.key("entity.enderman.teleport"), Sound.Source.PLAYER, 1f, 0.8f));
         return true;
     }
 

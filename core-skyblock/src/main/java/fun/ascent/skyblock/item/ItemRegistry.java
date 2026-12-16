@@ -435,6 +435,18 @@ public class ItemRegistry {
         return builder.build();
     }
 
+    private static String resolveAlias(String id) {
+        String upper = id.toUpperCase(Locale.ROOT);
+        return switch (upper) {
+            case "GIANT_SWORD" -> "GIANTS_SWORD";
+            case "NECRON_HELMET" -> "POWER_WITHER_HELMET";
+            case "NECRON_CHESTPLATE" -> "POWER_WITHER_CHESTPLATE";
+            case "NECRON_LEGGINGS" -> "POWER_WITHER_LEGGINGS";
+            case "NECRON_BOOTS" -> "POWER_WITHER_BOOTS";
+            default -> id;
+        };
+    }
+
     public static String canonicalizeId(String id) {
         if (id == null) return null;
         String upper = id.toUpperCase();
@@ -451,6 +463,7 @@ public class ItemRegistry {
 
     public static SkyblockItem getItem(String id) {
         if (id == null) return null;
+        id = resolveAlias(id);
         String resolvedId = canonicalizeId(id);
         SkyblockItem item = ITEMS.get(resolvedId);
         if (item != null) return item;
