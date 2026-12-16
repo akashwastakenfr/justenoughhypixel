@@ -33,10 +33,10 @@ public final class LaunchPads {
     private static final long COOLDOWN_MS = 4000L;
 
     private static final List<Pad> PADS = List.of(
-            new Pad("The Farming Islands", new Pos(87, 71, -154), "farming", "farming-islands"),
-            new Pad("Spider's Den", new Pos(-145, 74, -187), "spiders", "spiders-den"),
-            new Pad("Gold Mine", new Pos(-1, 63, -193), "gold-mine", "gold-mine"),
-            new Pad("The Park", new Pos(-224.5, 73, -15.5), "park", "the-park")
+            new Pad("The Farming Islands", new Pos(87, 71, -154), "farming", "the_farming_islands"),
+            new Pad("Spider's Den", new Pos(-145, 74, -187), "spiders", "spiders_den"),
+            new Pad("Gold Mine", new Pos(-1, 63, -193), "gold-mine", "gold_mine"),
+            new Pad("The Park", new Pos(-224.5, 73, -15.5), "park", "the_park")
     );
 
     private static final Map<UUID, Long> COOLDOWNS = new ConcurrentHashMap<>();

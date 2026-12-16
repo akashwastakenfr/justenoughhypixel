@@ -159,7 +159,7 @@ public class PlayerInventoryCraftEvent extends SEvent<InventoryPreClickEvent> {
     }
 
     private static void consumeRecipe(PlayerInventory inventory, SkyblockRecipe recipe) {
-        Inventory temp = new Inventory(InventoryType.CHEST_1_ROW);
+        Inventory temp = new Inventory(InventoryType.CHEST_1_ROW, text(""));
         for (int i = 0; i < 9; i++) temp.setItemStack(i, ItemStack.AIR);
         temp.setItemStack(0, inventory.getItemStack(GRID_SLOTS[0]));
         temp.setItemStack(1, inventory.getItemStack(GRID_SLOTS[1]));
