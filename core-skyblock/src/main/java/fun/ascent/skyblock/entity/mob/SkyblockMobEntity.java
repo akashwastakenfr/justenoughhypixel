@@ -53,7 +53,21 @@ public abstract class SkyblockMobEntity extends EntityCreature {
     private String zoneId;
 
     protected SkyblockMobEntity(EntityType type) {
+        this(type, false);
+    }
+
+    /**
+     * Deferred-init constructor for configurable mobs. Subclasses pass true and
+     * call {@link #finishSetup()} after their own fields are initialised.
+     */
+    protected SkyblockMobEntity(EntityType type, boolean deferSetup) {
         super(type);
+        if (!deferSetup) {
+            finishSetup();
+        }
+    }
+
+    protected final void finishSetup() {
         setupBaseAttributes();
         addAIGroup(buildGoals(), buildTargets());
 

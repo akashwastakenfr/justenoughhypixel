@@ -25,6 +25,8 @@ public class RoomTemplateLoader {
         try (var stream = Files.list(directory)) {
             for (Path file : stream.filter(p -> p.toString().endsWith(".droom")).toList()) {
                 try {
+                    // 1x1-Admin.droom is an 18-byte empty placeholder in the original assets
+                    if (Files.size(file) <= 22) continue;
                     RoomTemplate template = RoomTemplate.load(file);
                     allTemplates.put(template.name(), template);
                     categorize(template);

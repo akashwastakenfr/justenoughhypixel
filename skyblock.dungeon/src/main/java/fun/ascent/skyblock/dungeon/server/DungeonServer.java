@@ -3,9 +3,12 @@ package fun.ascent.skyblock.dungeon.server;
 import fun.ascent.common.redis.PingService;
 import fun.ascent.skyblock.Main;
 import fun.ascent.skyblock.config.ServerConfig;
+import fun.ascent.skyblock.dungeon.DungeonManager;
 import fun.ascent.skyblock.dungeon.DungeonServiceImpl;
 import fun.ascent.skyblock.dungeon.DungeonServiceRegistry;
+import fun.ascent.skyblock.player.SkyblockPlayer;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.event.player.PlayerDisconnectEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,6 +28,12 @@ public class DungeonServer {
         // Initialize and Register Dungeon system implementation
         DungeonServiceRegistry.register(new DungeonServiceImpl());
         DungeonServiceRegistry.get().initialize();
+
+        MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class, event -> {
+            if (event.getPlayer() instanceof SkyblockPlayer sp) {
+                DungeonManager.get().removePlayer(sp);
+            }
+        });
 
         LOGGER.info("Starting Dungeon server on {}:{}", config.host(), config.port());
         server.start(config.host(), config.port());

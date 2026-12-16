@@ -1,16 +1,39 @@
 package fun.ascent.skyblock.dungeon;
 
 import fun.ascent.skyblock.dungeon.generation.*;
+import fun.ascent.common.StringUtility;
 import fun.ascent.skyblock.dungeon.template.RoomTemplate;
 import fun.ascent.skyblock.dungeon.template.RoomTemplateLoader;
+import fun.ascent.skyblock.entity.mob.MobCategory;
+import fun.ascent.skyblock.entity.mob.dungeon.DungeonMob;
+import fun.ascent.common.util.ProxyTransfer;
+import fun.ascent.skyblock.player.profiles.ProfileManager;
+import fun.ascent.skyblock.player.stats.Stats;
+import fun.ascent.skyblock.player.SkyblockPlayer;
+import fun.ascent.skyblock.player.skill.SkillRegistry;
+import fun.ascent.skyblock.player.skill.SkillType;
+import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.title.Title;
+import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.EntityType;
 import net.minestom.server.instance.Chunk;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.LightingChunk;
 import net.minestom.server.instance.block.Block;
+import net.minestom.server.timer.Task;
+import net.minestom.server.timer.TaskSchedule;
 
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import static fun.ascent.common.StringUtility.text;
 
 public class DungeonInstance {
 
@@ -34,6 +57,24 @@ public class DungeonInstance {
     private final InstanceContainer instance;
     private final Map<Room, String> roomNameMap = new HashMap<>();
 
+    private final long createdAt = System.currentTimeMillis();
+    private final Map<UUID, SkyblockPlayer> members = new ConcurrentHashMap<>();
+    private final List<PendingSpawn> pendingSpawns = new ArrayList<>();
+    private final List<DungeonMob> spawnedMobs = new CopyOnWriteArrayList<>();
+
+    private long startedAt = 0;
+    private boolean started = false;
+    private boolean completed = false;
+    private boolean destroyed = false;
+    private int totalNormals = 0;
+    private int killedNormals = 0;
+    private int spawnedBosses = 0;
+
+    private PendingSpawn bossSpawn;
+    private DungeonMob bossMob;
+    private BossBar bossBar;
+    private Task runTask;
+
     public DungeonInstance(UUID id, DungeonFloor floor, DungeonGenerator generator, InstanceContainer instance) {
         this.id = id;
         this.floor = floor;
@@ -56,6 +97,8 @@ public class DungeonInstance {
         // Invalidate all chunks and recalculate lighting
         invalidateAllChunks(gridSize);
         LightingChunk.relight(instance, instance.getChunks());
+
+        collectSpawnPoints(grid, gridSize);
 
         long elapsed = System.nanoTime() - start;
         System.out.printf("[Dungeon] Built world for %s in %.2fms%n", floor.shortName(), elapsed / 1_000_000.0);
@@ -665,6 +708,338 @@ public class DungeonInstance {
         double centerZ = GRID_ORIGIN_Z + pos.y() * CELL_STRIDE + ROOM_SIZE / 2.0;
         return new Pos(centerX, FLOOR_Y + 6, centerZ);
     }
+
+    // ── Run / mob spawning ────────────────────────────────────────────────
+
+    private void collectSpawnPoints(Room[][] grid, int gridSize) {
+        pendingSpawns.clear();
+        totalNormals = 0;
+        bossSpawn = null;
+
+        DungeonBalance.MobTemplate[] templates = DungeonBalance.mobTemplates(floor);
+        int idx = DungeonBalance.index(floor);
+        for (int gx = 0; gx < gridSize; gx++) {
+            for (int gy = 0; gy < gridSize; gy++) {
+                Room room = grid[gx][gy];
+                if (room == null) continue;
+                double cx = GRID_ORIGIN_X + gx * CELL_STRIDE + ROOM_SIZE / 2.0;
+                double cz = GRID_ORIGIN_Z + gy * CELL_STRIDE + ROOM_SIZE / 2.0;
+                Pos spot = findFloorSpot(cx, cz);
+                if (spot == null) continue;
+
+                if (room.type() == RoomType.SPAWN || room.type() == RoomType.FAIRY) continue;
+                if (room.type() == RoomType.BLOOD) {
+                    if (bossSpawn == null) {
+                        bossSpawn = new PendingSpawn(spot, room.type(), null);
+                    }
+                    continue;
+                }
+
+                DungeonBalance.MobTemplate template =
+                        templates[Math.abs((gx * 31 + gy * 17 + idx * 7) % templates.length)];
+                pendingSpawns.add(new PendingSpawn(spot, room.type(), template));
+                totalNormals++;
+            }
+        }
+        System.out.printf("[Dungeon] %s spawn plan: %d normal mobs, boss=%s%n",
+                floor.shortName(), totalNormals, bossSpawn != null ? "yes" : "no");
+    }
+
+    private Pos findFloorSpot(double centerX, double centerZ) {
+        int bx = (int) Math.floor(centerX);
+        int bz = (int) Math.floor(centerZ);
+        int[][] offsets = {
+                {0, 0}, {3, 0}, {-3, 0}, {0, 3}, {0, -3},
+                {5, 5}, {-5, 5}, {5, -5}, {-5, -5},
+                {8, 0}, {-8, 0}, {0, 8}, {0, -8}
+        };
+        for (int[] off : offsets) {
+            int x = bx + off[0];
+            int z = bz + off[1];
+            for (int y = FLOOR_Y + 6; y >= FLOOR_Y; y--) {
+                Block block = instance.getBlock(x, y, z);
+                if (block.isAir()) continue;
+                if (instance.getBlock(x, y + 1, z).isAir() && instance.getBlock(x, y + 2, z).isAir()) {
+                    return new Pos(x + 0.5, y + 1, z + 0.5);
+                }
+                break;
+            }
+        }
+        return null;
+    }
+
+    public void addMember(SkyblockPlayer player) {
+        members.put(player.getUuid(), player);
+        started = true;
+        if (startedAt == 0) {
+            startedAt = System.currentTimeMillis();
+            System.out.printf("[Dungeon] Run started for %s (%s) with %s%n",
+                    floor.shortName(), id, player.getUsername());
+        }
+        if (runTask == null) {
+            runTask = MinecraftServer.getSchedulerManager()
+                    .buildTask(this::tickRun)
+                    .repeat(TaskSchedule.tick(10))
+                    .schedule();
+        }
+    }
+
+    public void removeMember(SkyblockPlayer player) {
+        members.remove(player.getUuid());
+        if (bossBar != null) player.hideBossBar(bossBar);
+    }
+
+    public void sendWelcome(SkyblockPlayer player) {
+        if (completed || destroyed) return;
+        String floorName = DungeonFloors.displayName(floor.shortName());
+        Component title = text("<red><bold>" + floorName);
+        Component subtitle = text("<gray>" + (totalNormals + 1) + " mobs <dark_gray>| <gray>Boss: <red>"
+                + DungeonBalance.bossName(floor));
+        player.showTitle(Title.title(title, subtitle,
+                Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(2), Duration.ofMillis(500))));
+        player.sendMessage(text("<dark_gray>──────────────────────────────"));
+        player.sendMessage(text(" <red><bold>THE CATACOMBS"));
+        player.sendMessage(text(" <gray>Floor: <white>" + floorName));
+        player.sendMessage(text(" <gray>Boss: <red>" + DungeonBalance.bossName(floor)));
+        player.sendMessage(text(" <gray>Clear rooms and find the <red>Blood Room<gray>."));
+        player.sendMessage(text(" <gray>Use <yellow>/dungeon leave <gray>to abandon the run."));
+        player.sendMessage(text("<dark_gray>──────────────────────────────"));
+        player.playSound(Sound.sound(Key.key("block.end_portal.spawn"), Sound.Source.PLAYER, 0.8f, 1.2f));
+        if (bossBar != null && bossMob != null && !bossMob.isDead()) {
+            player.showBossBar(bossBar);
+        }
+    }
+
+    private void tickRun() {
+        if (completed || destroyed) return;
+        List<SkyblockPlayer> online = new ArrayList<>();
+        for (SkyblockPlayer p : members.values()) {
+            if (p.isOnline()) online.add(p);
+        }
+        if (online.isEmpty()) return;
+
+        if (!pendingSpawns.isEmpty()) {
+            Iterator<PendingSpawn> it = pendingSpawns.iterator();
+            while (it.hasNext()) {
+                PendingSpawn ps = it.next();
+                if (nearAnyPlayer(ps.pos, online, 26)) {
+                    it.remove();
+                    spawnNormalMob(ps);
+                }
+            }
+        }
+
+        if (bossSpawn != null && bossMob == null && spawnedBosses == 0) {
+            boolean nearBoss = nearAnyPlayer(bossSpawn.pos, online, 22);
+            boolean allCleared = pendingSpawns.isEmpty() && killedNormals >= totalNormals;
+            if (nearBoss || allCleared) {
+                spawnBoss();
+            }
+        }
+
+        if (bossBar != null && bossMob != null && !bossMob.isDead()) {
+            float max = Math.max(1f, bossMob.baseStat(Stats.HEALTH));
+            float progress = Math.max(0f, Math.min(1f, bossMob.getHealth() / max));
+            bossBar.progress(progress);
+            String masterPrefix = floor.isMasterMode() ? "<dark_purple>Master Mode <dark_gray>| " : "";
+            bossBar.name(text(masterPrefix + "<red><bold>" + DungeonBalance.bossName(floor)
+                    + " <gray>- <white>" + Math.round(progress * 100f) + "%"));
+        }
+    }
+
+    private boolean nearAnyPlayer(Pos pos, List<SkyblockPlayer> players, double range) {
+        double rangeSq = range * range;
+        for (SkyblockPlayer p : players) {
+            if (p.getInstance() != instance) continue;
+            Pos pp = p.getPosition();
+            double dx = pp.x() - pos.x();
+            double dz = pp.z() - pos.z();
+            if (dx * dx + dz * dz <= rangeSq && Math.abs(pp.y() - pos.y()) <= 24) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void spawnNormalMob(PendingSpawn ps) {
+        DungeonBalance.MobTemplate t = ps.template;
+        if (t == null) return;
+        DungeonMob mob = new DungeonMob(
+                t.type(), t.name(),
+                DungeonBalance.mobLevel(floor, false),
+                DungeonBalance.mobHealth(floor, false),
+                DungeonBalance.mobDamage(floor, false),
+                DungeonBalance.mobSpeed(floor),
+                DungeonBalance.mobXp(floor, false),
+                DungeonBalance.mobCoins(floor, false),
+                2,
+                categoryOf(t.category()),
+                false,
+                this::handleNormalKilled
+        );
+        mob.setInstance(instance, ps.pos);
+        spawnedMobs.add(mob);
+    }
+
+    private void spawnBoss() {
+        if (bossSpawn == null || bossMob != null) return;
+        spawnedBosses++;
+        String bossName = DungeonBalance.bossName(floor);
+        EntityType type = DungeonBalance.bossType(floor);
+
+        DungeonMob boss = new DungeonMob(
+                type, bossName,
+                DungeonBalance.mobLevel(floor, true),
+                DungeonBalance.mobHealth(floor, true),
+                DungeonBalance.mobDamage(floor, true),
+                DungeonBalance.mobSpeed(floor),
+                DungeonBalance.mobXp(floor, true),
+                DungeonBalance.mobCoins(floor, true),
+                120,
+                entityTypeToCategory(type),
+                true,
+                this::handleBossKilled
+        );
+        bossMob = boss;
+        boss.setInstance(instance, bossSpawn.pos);
+        spawnedMobs.add(boss);
+
+        String masterPrefix = floor.isMasterMode() ? "<dark_purple>Master Mode <dark_gray>| " : "";
+        bossBar = BossBar.bossBar(
+                text(masterPrefix + "<red><bold>" + bossName + " <gray>- <white>0%"),
+                1f, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
+
+        for (SkyblockPlayer p : members.values()) {
+            if (!p.isOnline()) continue;
+            p.showBossBar(bossBar);
+            p.showTitle(Title.title(
+                    text("<dark_red><bold>BOSS"),
+                    text("<red>" + bossName + " <gray>has appeared!"),
+                    Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(2), Duration.ofMillis(400))));
+            p.playSound(Sound.sound(Key.key("entity.wither.spawn"), Sound.Source.PLAYER, 0.8f, 1f));
+        }
+        System.out.printf("[Dungeon] Spawned boss %s for %s (%s)%n", bossName, floor.shortName(), id);
+    }
+
+    private void handleNormalKilled() {
+        killedNormals++;
+        int remaining = Math.max(0, totalNormals - killedNormals);
+        for (SkyblockPlayer p : members.values()) {
+            if (!p.isOnline()) continue;
+            p.sendActionBar(text("<gray>Mobs remaining: <red>" + (remaining + (bossMob == null ? 1 : 0))));
+        }
+        if (killedNormals >= totalNormals) {
+            for (SkyblockPlayer p : members.values()) {
+                if (!p.isOnline()) continue;
+                p.sendMessage(text("<green>All monsters cleared! <gray>Find the <red>Blood Room <gray>and defeat <red>"
+                        + DungeonBalance.bossName(floor) + "<gray>!"));
+            }
+        }
+    }
+
+    private void handleBossKilled() {
+        if (completed) return;
+        if (bossBar != null) {
+            for (SkyblockPlayer p : members.values()) {
+                if (p.isOnline()) p.hideBossBar(bossBar);
+            }
+            bossBar = null;
+        }
+        completeDungeon();
+    }
+
+    private void completeDungeon() {
+        if (completed) return;
+        completed = true;
+        if (runTask != null) {
+            runTask.cancel();
+            runTask = null;
+        }
+
+        long elapsedSeconds = startedAt > 0 ? Math.max(1, (System.currentTimeMillis() - startedAt) / 1000) : 0;
+        double xp = DungeonBalance.completionXp(floor);
+        double coins = DungeonBalance.completionCoins(floor);
+        String floorName = DungeonFloors.displayName(floor.shortName());
+
+        for (SkyblockPlayer p : members.values()) {
+            if (!p.isOnline()) continue;
+            SkillRegistry.grantXp(p, SkillType.DUNGEONEERING, xp);
+            p.addCoins(coins);
+            p.showTitle(Title.title(
+                    text("<green><bold>DUNGEON CLEARED!"),
+                    text("<gray>" + floorName + " <dark_gray>- <white>" + elapsedSeconds + "s"),
+                    Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(3), Duration.ofMillis(500))));
+            p.playSound(Sound.sound(Key.key("ui.toast.challenge_complete"), Sound.Source.PLAYER, 1f, 1f));
+            p.sendMessage(text("<dark_gray>──────────────────────────────"));
+            p.sendMessage(text(" <green><bold>DUNGEON CLEARED!"));
+            p.sendMessage(text(" <gray>Floor: <white>" + floorName));
+            p.sendMessage(text(" <gray>Time: <yellow>" + elapsedSeconds + "s"));
+            p.sendMessage(text(" <gray>Rewards: <aqua>+" + (int) xp + " Dungeoneering XP<gray>, <gold>+"
+                    + (int) coins + " Coins"));
+            p.sendMessage(text("<dark_gray>──────────────────────────────"));
+        }
+        System.out.printf("[Dungeon] Completed %s (%s) in %ds%n", floor.shortName(), id, elapsedSeconds);
+
+        MinecraftServer.getSchedulerManager().buildTask(() -> {
+            String dest = DungeonFloors.findDungeonHubServer();
+            if (dest != null) {
+                for (SkyblockPlayer p : new ArrayList<>(members.values())) {
+                    if (p.isOnline() && p.getInstance() == instance) {
+                        try {
+                            if (p.getActiveProfile() != null) {
+                                ProfileManager.saveProfile(p.getActiveProfile().profileID);
+                            }
+                        } catch (Exception ignored) {}
+                        ProxyTransfer.send(p, dest);
+                    }
+                }
+            }
+            MinecraftServer.getSchedulerManager().buildTask(() -> DungeonManager.get().destroyDungeon(id))
+                    .delay(TaskSchedule.seconds(3)).schedule();
+        }).delay(TaskSchedule.seconds(4)).schedule();
+    }
+
+    private static MobCategory categoryOf(String category) {
+        if ("SKELETAL".equals(category)) return MobCategory.SKELETAL;
+        if ("WITHER".equals(category)) return MobCategory.WITHER;
+        return MobCategory.UNDEAD;
+    }
+
+    private static MobCategory entityTypeToCategory(EntityType type) {
+        if (type == EntityType.SKELETON || type == EntityType.STRAY) return MobCategory.SKELETAL;
+        if (type == EntityType.WITHER_SKELETON) return MobCategory.WITHER;
+        if (type == EntityType.SPIDER) return MobCategory.ARTHROPOD;
+        return MobCategory.UNDEAD;
+    }
+
+    public boolean isJoinable() {
+        return !destroyed && !completed && members.size() < 5
+                && System.currentTimeMillis() - createdAt < 10 * 60 * 1000L;
+    }
+
+    public boolean isCompleted() { return completed; }
+    public boolean isDestroyed() { return destroyed; }
+    public Map<UUID, SkyblockPlayer> members() { return members; }
+    public long createdAt() { return createdAt; }
+
+    public void onDestroy() {
+        destroyed = true;
+        if (runTask != null) {
+            runTask.cancel();
+            runTask = null;
+        }
+        if (bossBar != null) {
+            for (SkyblockPlayer p : members.values()) {
+                if (p.isOnline()) p.hideBossBar(bossBar);
+            }
+            bossBar = null;
+        }
+        pendingSpawns.clear();
+        spawnedMobs.clear();
+        members.clear();
+    }
+
+    private record PendingSpawn(Pos pos, RoomType roomType, DungeonBalance.MobTemplate template) {}
 
     public UUID id() { return id; }
     public DungeonFloor floor() { return floor; }

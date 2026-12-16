@@ -98,6 +98,24 @@ public final class RedisManager {
         }
     }
 
+    public void setPendingDungeonFloor(String playerUuid, String floor) {
+        try (Jedis jedis = getResource()) {
+            jedis.setex("ascent:dungeon:floor:" + playerUuid, 300, floor);
+        }
+    }
+
+    public String getPendingDungeonFloor(String playerUuid) {
+        try (Jedis jedis = getResource()) {
+            return jedis.get("ascent:dungeon:floor:" + playerUuid);
+        }
+    }
+
+    public void clearPendingDungeonFloor(String playerUuid) {
+        try (Jedis jedis = getResource()) {
+            jedis.del("ascent:dungeon:floor:" + playerUuid);
+        }
+    }
+
     public void close() {
         pool.close();
     }

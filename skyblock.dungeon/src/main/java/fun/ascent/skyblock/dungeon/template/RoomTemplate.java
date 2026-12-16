@@ -6,6 +6,7 @@ import net.minestom.server.instance.Section;
 import net.minestom.server.instance.block.Block;
 
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
@@ -14,9 +15,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
+/**
+ * Dungeon room template.
+ *
+ * <p>The large block array is loaded lazily from disk on paste and released
+ * again after pasting (small door templates stay cached). This keeps the
+ * dungeon server heap low on memory-constrained machines while keeping all
+ * original .droom assets untouched on disk.</p>
+ */
 public class RoomTemplate {
 
-    private static final byte[] MAGIC = {'D', 'R', 'O', 'O', 'M'};
+    private static final int MAGIC_LENGTH = 5;
+    private static final int HEADER_LENGTH = 18; // magic(5) + version(1) + 3 ints
     private static final String[] FACING_CW = {"north", "east", "south", "west"};
 
     private static final int MARKER_SCHEM_Y = 131;
@@ -26,7 +36,6 @@ public class RoomTemplate {
     public static final int DOOR_REQUIRED = 2;
 
     // Primitive rotation cache: index = stateId * 4 + rotation, value = rotated stateId
-    // stateId fits in a short (max ~26000 in 1.21), 32768 * 4 = 131072 entries (~1MB total)
     private static final int MAX_STATE_ID = 32768;
     private static final int[] ROTATION_CACHE = new int[MAX_STATE_ID * 4];
     private static final boolean[] ROTATION_CACHE_SET = new boolean[MAX_STATE_ID * 4];
@@ -35,16 +44,129 @@ public class RoomTemplate {
     private final int width;
     private final int height;
     private final int length;
-    private final int[] stateIds; // cleaned (waterlogged stripped)
     private final int[] doorMarkers;
+    private final Path file;
 
-    private RoomTemplate(String name, int width, int height, int length, int[] stateIds) {
+    // Lazily loaded raw block state ids (null when not loaded / released)
+    private int[] stateIds;
+
+    private RoomTemplate(String name, int width, int height, int length, Path file, int[] doorMarkers) {
         this.name = name;
         this.width = width;
         this.height = height;
         this.length = length;
-        this.stateIds = cleanStateIds(stateIds);
-        this.doorMarkers = detectDoorMarkers();
+        this.file = file;
+        this.doorMarkers = doorMarkers;
+    }
+
+    private static int[] detectDoorMarkers(int width, int height, int length, Path file) throws IOException {
+        if (MARKER_SCHEM_Y >= height) return null;
+
+        int[] markers = new int[4];
+        int centerX = width / 2;
+        int centerZ = length / 2;
+
+        int[][] coords = {
+                {centerX, MARKER_SCHEM_Y, 0},
+                {width - 1, MARKER_SCHEM_Y, centerZ},
+                {centerX, MARKER_SCHEM_Y, length - 1},
+                {0, MARKER_SCHEM_Y, centerZ}
+        };
+
+        try (RandomAccessFile raf = new RandomAccessFile(file.toFile(), "r")) {
+            for (int i = 0; i < 4; i++) {
+                int x = coords[i][0];
+                int y = coords[i][1];
+                int z = coords[i][2];
+                long index = ((long) y * length + z) * width + x;
+                raf.seek(HEADER_LENGTH + index * 4L);
+                int stateId = raf.readInt();
+                markers[i] = classifyMarkerState(stateId);
+            }
+        }
+
+        for (int m : markers) {
+            if (m != DOOR_NONE) return markers;
+        }
+        return null;
+    }
+
+    private static int classifyMarkerState(int stateId) {
+        if (stateId == 0) return DOOR_NONE;
+        Block block = Block.fromStateId((short) stateId);
+        if (block == null) return DOOR_NONE;
+        if (block.compare(Block.CARVED_PUMPKIN) || block.compare(Block.PUMPKIN)) return DOOR_REQUIRED;
+        if (block.compare(Block.END_STONE)) return DOOR_OPTIONAL;
+        return DOOR_NONE;
+    }
+
+    public int[] doorMarkers() { return doorMarkers; }
+
+    /**
+     * Reads only template metadata (dimensions + door markers) from disk.
+     * The block payload is loaded on first paste and released afterwards.
+     */
+    public static RoomTemplate load(Path file) throws IOException {
+        String name = file.getFileName().toString().replace(".droom", "");
+
+        try (RandomAccessFile raf = new RandomAccessFile(file.toFile(), "r")) {
+            byte[] magic = new byte[MAGIC_LENGTH];
+            raf.readFully(magic);
+            byte[] expected = {'D', 'R', 'O', 'O', 'M'};
+            for (int i = 0; i < MAGIC_LENGTH; i++) {
+                if (magic[i] != expected[i]) throw new IOException("Invalid .droom magic: " + file.getFileName());
+            }
+            byte version = raf.readByte();
+            if (version != 1) throw new IOException("Unsupported .droom version: " + version);
+        }
+
+        ByteBuffer header = ByteBuffer.allocate(HEADER_LENGTH - MAGIC_LENGTH - 1).order(ByteOrder.BIG_ENDIAN);
+        try (RandomAccessFile raf = new RandomAccessFile(file.toFile(), "r")) {
+            raf.seek(MAGIC_LENGTH + 1);
+            raf.readFully(header.array());
+        }
+        int width = header.getInt();
+        int height = header.getInt();
+        int length = header.getInt();
+
+        if (width <= 0 || height <= 0 || length <= 0) {
+            throw new IOException("Invalid .droom dimensions in " + file.getFileName());
+        }
+
+        int[] markers = detectDoorMarkers(width, height, length, file);
+        return new RoomTemplate(name, width, height, length, file, markers);
+    }
+
+    private int[] ensureStateIds() throws IOException {
+        int[] current = stateIds;
+        if (current != null) return current;
+
+        byte[] data = Files.readAllBytes(file);
+        ByteBuffer buf = ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN);
+        for (byte m : new byte[]{'D', 'R', 'O', 'O', 'M'}) {
+            if (buf.get() != m) throw new IOException("Invalid .droom magic: " + file.getFileName());
+        }
+        byte version = buf.get();
+        if (version != 1) throw new IOException("Unsupported .droom version: " + version);
+
+        int w = buf.getInt();
+        int h = buf.getInt();
+        int l = buf.getInt();
+        int blockCount = w * h * l;
+        int[] raw = new int[blockCount];
+        for (int i = 0; i < blockCount; i++) {
+            raw[i] = buf.getInt();
+        }
+        int[] cleaned = cleanStateIds(raw);
+        stateIds = cleaned;
+        return cleaned;
+    }
+
+    private void releaseStateIds() {
+        // Keep tiny door templates cached; release room templates after paste.
+        if (width > 8) {
+            stateIds = null;
+        }
     }
 
     /**
@@ -92,69 +214,6 @@ public class RoomTemplate {
         return rotatedId;
     }
 
-    private int[] detectDoorMarkers() {
-        if (MARKER_SCHEM_Y >= height) return null;
-
-        int[] markers = new int[4];
-        int centerX = width / 2;
-        int centerZ = length / 2;
-
-        markers[0] = classifyMarker(centerX, MARKER_SCHEM_Y, 0);
-        markers[1] = classifyMarker(width - 1, MARKER_SCHEM_Y, centerZ);
-        markers[2] = classifyMarker(centerX, MARKER_SCHEM_Y, length - 1);
-        markers[3] = classifyMarker(0, MARKER_SCHEM_Y, centerZ);
-
-        for (int m : markers) {
-            if (m != DOOR_NONE) return markers;
-        }
-        return null;
-    }
-
-    private int classifyMarker(int x, int y, int z) {
-        int index = (y * length + z) * width + x;
-        if (index < 0 || index >= stateIds.length) return DOOR_NONE;
-
-        int stateId = stateIds[index];
-        if (stateId == 0) return DOOR_NONE;
-
-        Block block = Block.fromStateId((short) stateId);
-        if (block == null) return DOOR_NONE;
-
-        if (block.compare(Block.CARVED_PUMPKIN) || block.compare(Block.PUMPKIN)) {
-            return DOOR_REQUIRED;
-        }
-        if (block.compare(Block.END_STONE)) {
-            return DOOR_OPTIONAL;
-        }
-        return DOOR_NONE;
-    }
-
-    public int[] doorMarkers() { return doorMarkers; }
-
-    public static RoomTemplate load(Path file) throws IOException {
-        byte[] data = Files.readAllBytes(file);
-        ByteBuffer buf = ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN);
-
-        for (byte m : MAGIC) {
-            if (buf.get() != m) throw new IOException("Invalid .droom magic: " + file.getFileName());
-        }
-        byte version = buf.get();
-        if (version != 1) throw new IOException("Unsupported .droom version: " + version);
-
-        int width = buf.getInt();
-        int height = buf.getInt();
-        int length = buf.getInt();
-        int blockCount = width * height * length;
-
-        int[] stateIds = new int[blockCount];
-        for (int i = 0; i < blockCount; i++) {
-            stateIds[i] = buf.getInt();
-        }
-
-        String name = file.getFileName().toString().replace(".droom", "");
-        return new RoomTemplate(name, width, height, length, stateIds);
-    }
-
     public void paste(InstanceContainer instance, int baseX, int baseY, int baseZ) {
         paste(instance, baseX, baseY, baseZ, 0);
     }
@@ -162,58 +221,68 @@ public class RoomTemplate {
     /**
      * Fast paste using direct section palette writes with on-the-fly rotation.
      * Chunks MUST be pre-loaded before calling this method.
-     * Rotation is computed inline — no pre-allocated rotation arrays needed.
      */
     public void paste(InstanceContainer instance, int baseX, int baseY, int baseZ, int rotation) {
         rotation = rotation & 3;
         int pasteW = (rotation % 2 == 0) ? width : length;
         int pasteL = (rotation % 2 == 0) ? length : width;
 
-        for (int y = 0; y < height; y++) {
-            int wy = baseY + y;
-            int sectionIndex = wy >> 4;
-            int localY = wy & 0xF;
+        int[] ids;
+        try {
+            ids = ensureStateIds();
+        } catch (IOException e) {
+            System.err.println("[Dungeon] Failed to load template " + name + ": " + e.getMessage());
+            return;
+        }
 
-            for (int dz = 0; dz < pasteL; dz++) {
-                int wz = baseZ + dz;
-                int cz = wz >> 4;
-                int localZ = wz & 0xF;
+        try {
+            for (int y = 0; y < height; y++) {
+                int wy = baseY + y;
+                int sectionIndex = wy >> 4;
+                int localY = wy & 0xF;
 
-                // Cache the current chunk to avoid repeated lookups
-                int lastCx = Integer.MIN_VALUE;
-                Chunk chunk = null;
-                Section section = null;
+                for (int dz = 0; dz < pasteL; dz++) {
+                    int wz = baseZ + dz;
+                    int cz = wz >> 4;
+                    int localZ = wz & 0xF;
 
-                for (int dx = 0; dx < pasteW; dx++) {
-                    // Map destination (dx,dz) back to source (ox,oz) in the original template
-                    int ox, oz;
-                    switch (rotation) {
-                        case 1  -> { ox = dz; oz = length - 1 - dx; }
-                        case 2  -> { ox = width - 1 - dx; oz = length - 1 - dz; }
-                        case 3  -> { ox = width - 1 - dz; oz = dx; }
-                        default -> { ox = dx; oz = dz; }
+                    int lastCx = Integer.MIN_VALUE;
+                    Chunk chunk = null;
+                    Section section = null;
+
+                    for (int dx = 0; dx < pasteW; dx++) {
+                        int ox, oz;
+                        switch (rotation) {
+                            case 1  -> { ox = dz; oz = length - 1 - dx; }
+                            case 2  -> { ox = width - 1 - dx; oz = length - 1 - dz; }
+                            case 3  -> { ox = width - 1 - dz; oz = dx; }
+                            default -> { ox = dx; oz = dz; }
+                        }
+
+                        int stateId = ids[(y * length + oz) * width + ox];
+                        if (stateId == 0) continue;
+
+                        if (rotation != 0) {
+                            stateId = getCachedRotatedStateId(stateId, rotation);
+                        }
+
+                        int wx = baseX + dx;
+                        int cx = wx >> 4;
+
+                        if (cx != lastCx || chunk == null) {
+                            chunk = instance.getChunk(cx, cz);
+                            if (chunk == null) continue;
+                            section = chunk.getSection(sectionIndex);
+                            lastCx = cx;
+                        }
+
+                        section.blockPalette().set(wx & 0xF, localY, localZ, stateId);
                     }
-
-                    int stateId = stateIds[(y * length + oz) * width + ox];
-                    if (stateId == 0) continue;
-
-                    // Rotate the block state (cached, O(1) for repeated lookups)
-                    if (rotation != 0) {
-                        stateId = getCachedRotatedStateId(stateId, rotation);
-                    }
-
-                    int wx = baseX + dx;
-                    int cx = wx >> 4;
-
-                    if (cx != lastCx || chunk == null) {
-                        chunk = instance.getChunk(cx, cz);
-                        if (chunk == null) continue;
-                        section = chunk.getSection(sectionIndex);
-                        lastCx = cx;
-                    }
-
-                    section.blockPalette().set(wx & 0xF, localY, localZ, stateId);
                 }
+            }
+        } finally {
+            synchronized (this) {
+                releaseStateIds();
             }
         }
     }

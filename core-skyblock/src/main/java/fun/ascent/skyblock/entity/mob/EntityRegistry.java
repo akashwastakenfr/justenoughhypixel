@@ -56,6 +56,11 @@ public class EntityRegistry {
             if (mobClass.isInterface() || mobClass.isAnonymousClass()) continue;
             if (java.lang.reflect.Modifier.isAbstract(mobClass.getModifiers())) continue;
             if (!mobClass.getPackageName().startsWith(packageName)) continue;
+            try {
+                mobClass.getDeclaredConstructor();
+            } catch (NoSuchMethodException e) {
+                continue; // configurable mobs (e.g. DungeonMob) are spawned manually
+            }
             register(mobClass);
         }
     }

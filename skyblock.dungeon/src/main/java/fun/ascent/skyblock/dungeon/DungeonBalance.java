@@ -1,0 +1,133 @@
+package fun.ascent.skyblock.dungeon;
+
+import net.minestom.server.entity.EntityType;
+
+/**
+ * Per-floor scaling for Catacombs mobs, bosses, and completion rewards.
+ */
+final class DungeonBalance {
+
+    private static final double[] BASE_HEALTH = {80, 300, 900, 2500, 6000, 14000, 32000, 70000};
+    private static final double[] BASE_DAMAGE = {15, 40, 80, 150, 280, 500, 850, 1400};
+    private static final double[] BASE_SPEED = {70, 72, 75, 78, 80, 82, 85, 88};
+    private static final double[] BASE_COINS = {5, 15, 40, 100, 250, 600, 1500, 3500};
+    private static final double[] BASE_XP = {8, 20, 50, 120, 300, 700, 1600, 3500};
+    private static final int[] BASE_LEVEL = {5, 15, 30, 50, 75, 100, 150, 200};
+    private static final double[] COMPLETION_XP = {100, 250, 600, 1400, 3000, 6500, 14000, 30000};
+    private static final double[] COMPLETION_COINS = {200, 500, 1200, 3000, 7000, 15000, 35000, 80000};
+
+    private DungeonBalance() {}
+
+    static int index(DungeonFloor floor) {
+        return switch (floor) {
+            case ENTRANCE -> 0;
+            case FLOOR_1, MASTER_1 -> 1;
+            case FLOOR_2, MASTER_2 -> 2;
+            case FLOOR_3, MASTER_3 -> 3;
+            case FLOOR_4, MASTER_4 -> 4;
+            case FLOOR_5, MASTER_5 -> 5;
+            case FLOOR_6, MASTER_6 -> 6;
+            case FLOOR_7, MASTER_7 -> 7;
+        };
+    }
+
+    static double masterHealth(DungeonFloor floor) { return floor.isMasterMode() ? 2.0 : 1.0; }
+    static double masterDamage(DungeonFloor floor) { return floor.isMasterMode() ? 1.5 : 1.0; }
+    static double masterReward(DungeonFloor floor) { return floor.isMasterMode() ? 1.5 : 1.0; }
+
+    static double mobHealth(DungeonFloor floor, boolean boss) {
+        double h = BASE_HEALTH[index(floor)] * masterHealth(floor);
+        return boss ? h * 6.0 : h;
+    }
+
+    static double mobDamage(DungeonFloor floor, boolean boss) {
+        double d = BASE_DAMAGE[index(floor)] * masterDamage(floor);
+        return boss ? d * 1.6 : d;
+    }
+
+    static double mobSpeed(DungeonFloor floor) {
+        return BASE_SPEED[index(floor)];
+    }
+
+    static double mobCoins(DungeonFloor floor, boolean boss) {
+        double c = BASE_COINS[index(floor)] * masterReward(floor);
+        return boss ? c * 20.0 : c;
+    }
+
+    static double mobXp(DungeonFloor floor, boolean boss) {
+        double x = BASE_XP[index(floor)] * masterReward(floor);
+        return boss ? x * 12.0 : x;
+    }
+
+    static int mobLevel(DungeonFloor floor, boolean boss) {
+        int lvl = BASE_LEVEL[index(floor)] + (floor.isMasterMode() ? 100 : 0);
+        return boss ? lvl + 20 : lvl;
+    }
+
+    static double completionXp(DungeonFloor floor) {
+        return COMPLETION_XP[index(floor)] * masterReward(floor);
+    }
+
+    static double completionCoins(DungeonFloor floor) {
+        return COMPLETION_COINS[index(floor)] * masterReward(floor);
+    }
+
+    static int recommendedMobs(DungeonFloor floor) {
+        return index(floor) + 2;
+    }
+
+    static MobTemplate[] mobTemplates(DungeonFloor floor) {
+        int idx = index(floor);
+        if (idx <= 1) {
+            return new MobTemplate[]{
+                    new MobTemplate(EntityType.ZOMBIE, "Crypt Ghoul", "UNDEAD"),
+                    new MobTemplate(EntityType.SKELETON, "Skeleton", "SKELETAL"),
+                    new MobTemplate(EntityType.ZOMBIE_VILLAGER, "Zombie Villager", "UNDEAD")
+            };
+        }
+        if (idx <= 3) {
+            return new MobTemplate[]{
+                    new MobTemplate(EntityType.ZOMBIE, "Zombie Soldier", "UNDEAD"),
+                    new MobTemplate(EntityType.SKELETON, "Skeleton Master", "SKELETAL"),
+                    new MobTemplate(EntityType.DROWNED, "Drowned", "UNDEAD")
+            };
+        }
+        if (idx <= 5) {
+            return new MobTemplate[]{
+                    new MobTemplate(EntityType.ZOMBIE, "Super Tank", "UNDEAD"),
+                    new MobTemplate(EntityType.SKELETON, "Skeleton Master", "SKELETAL"),
+                    new MobTemplate(EntityType.WITHER_SKELETON, "Withermancer", "WITHER")
+            };
+        }
+        return new MobTemplate[]{
+                new MobTemplate(EntityType.WITHER_SKELETON, "Withermancer", "WITHER"),
+                new MobTemplate(EntityType.ZOMBIE, "Zombie Commander", "UNDEAD"),
+                new MobTemplate(EntityType.SKELETON, "Sniper", "SKELETAL")
+        };
+    }
+
+    static EntityType bossType(DungeonFloor floor) {
+        return switch (floor) {
+            case ENTRANCE -> EntityType.SKELETON;
+            case FLOOR_1, MASTER_1, FLOOR_3, MASTER_3, FLOOR_5, MASTER_5 -> EntityType.ZOMBIE;
+            case FLOOR_2, MASTER_2 -> EntityType.ZOMBIE_VILLAGER;
+            case FLOOR_4, MASTER_4 -> EntityType.SPIDER;
+            case FLOOR_6, MASTER_6, FLOOR_7, MASTER_7 -> EntityType.WITHER_SKELETON;
+        };
+    }
+
+    static String bossName(DungeonFloor floor) {
+        return switch (floor) {
+            case ENTRANCE -> "The Watcher";
+            case FLOOR_1, MASTER_1 -> "Bonzo";
+            case FLOOR_2, MASTER_2 -> "Scarf";
+            case FLOOR_3, MASTER_3 -> "The Professor";
+            case FLOOR_4, MASTER_4 -> "Thorn";
+            case FLOOR_5, MASTER_5 -> "Livid";
+            case FLOOR_6, MASTER_6 -> "Sadan";
+            case FLOOR_7, MASTER_7 -> "Necron";
+        };
+    }
+
+    record MobTemplate(EntityType type, String name, String category) {}
+}
