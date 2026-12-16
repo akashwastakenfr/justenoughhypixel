@@ -10,6 +10,7 @@ import fun.ascent.skyblock.world.WorldHandler;
 import fun.ascent.skyblock.world.region.Region;
 import fun.ascent.skyblock.world.region.RegionManager;
 import fun.ascent.skyblock.world.region.RegionType;
+import net.minestom.server.coordinate.Pos;
 import net.minestom.server.event.player.PlayerMoveEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
@@ -61,9 +62,16 @@ public class MovePlayerEvent extends SEvent<PlayerMoveEvent> {
         }
 
         if (event.getNewPosition().y() < 0) {
-            if (WorldHandler.getLobby() != null) {
-                event.getPlayer().teleport(WorldHandler.getLobbySpawn());
+            Pos respawn = sbPlayer.getRespawnPoint();
+            if (respawn != null) {
+                sbPlayer.teleport(respawn);
+            } else if (WorldHandler.getLobby() != null) {
+                sbPlayer.teleport(WorldHandler.getLobbySpawn());
             }
+            sbPlayer.sendActionBar(fun.ascent.common.StringUtility.text("<red>You fell into the void!"));
+            return;
         }
+
+        fun.ascent.skyblock.world.LaunchPads.check(sbPlayer, event.getInstance());
     }
 }

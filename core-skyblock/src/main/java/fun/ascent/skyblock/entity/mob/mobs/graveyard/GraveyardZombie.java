@@ -4,6 +4,7 @@ import fun.ascent.skyblock.entity.loot.DropTable;
 import fun.ascent.skyblock.entity.loot.MobDrop;
 import fun.ascent.skyblock.entity.mob.MobCategory;
 import fun.ascent.skyblock.entity.mob.SkyblockMobEntity;
+import fun.ascent.skyblock.entity.mob.impl.SpotSpawner;
 import fun.ascent.skyblock.entity.mob.ai.LastAttackerTarget;
 import fun.ascent.skyblock.entity.mob.ai.MeleeChaseGoal;
 import fun.ascent.skyblock.entity.mob.ai.NearestPlayerTarget;
@@ -20,12 +21,21 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
-public class GraveyardZombie extends SkyblockMobEntity {
+public class GraveyardZombie extends SkyblockMobEntity implements SpotSpawner {
 
     private static final String ZONE = "graveyard";
 
     public GraveyardZombie() {
         super(EntityType.ZOMBIE);
+    }
+
+    @Override
+    public SpotConfig spotConfig() {
+        return SpotConfig.builder()
+                .collectionName("graveyard_zombie_spots")
+                .spawnDelaySeconds(8)
+                .maxPerSpot(3)
+                .build();
     }
 
     @Override

@@ -160,7 +160,7 @@ public final class CoreProxy {
                 proxy.getCommandManager().metaBuilder("adminme")
                         .plugin(this)
                         .build(),
-                new AdminMeCommand()
+                new AdminMeCommand(proxy)
         );
 
         ServerOutboundMessage.registerClientListener(new RedisPropagateFriendEvent(proxy));

@@ -52,7 +52,7 @@ public class CommandHandler {
         for (Class<? extends Command> cmd : commands) {
             if (Modifier.isAbstract(cmd.getModifiers()) || cmd.isInterface()) continue;
             if (cmd.isAnonymousClass() || cmd.isLocalClass() || (cmd.isMemberClass() && !Modifier.isStatic(cmd.getModifiers()))) continue;
-            if (!cmd.getName().startsWith("fun.ascent")) continue;
+            if (!cmd.getName().startsWith("fun.ascent.skyblock.cmds.impl.")) continue;
             try {
                 register(cmd.getDeclaredConstructor().newInstance());
             } catch (Exception e) {

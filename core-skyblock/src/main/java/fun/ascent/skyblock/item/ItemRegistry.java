@@ -393,7 +393,7 @@ public class ItemRegistry {
         }
 
         if (data.description() != null) {
-            builder.description(data.description());
+            builder.description(data.description().split("\\r?\\n"));
         }
 
         builder.dungeon(data.dungeon());

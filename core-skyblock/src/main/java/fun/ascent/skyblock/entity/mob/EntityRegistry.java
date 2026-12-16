@@ -55,6 +55,7 @@ public class EntityRegistry {
         for (Class<? extends SkyblockMobEntity> mobClass : found) {
             if (mobClass.isInterface() || mobClass.isAnonymousClass()) continue;
             if (java.lang.reflect.Modifier.isAbstract(mobClass.getModifiers())) continue;
+            if (!mobClass.getPackageName().startsWith(packageName)) continue;
             register(mobClass);
         }
     }

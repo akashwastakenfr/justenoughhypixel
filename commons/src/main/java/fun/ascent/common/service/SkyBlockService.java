@@ -25,6 +25,7 @@ public interface SkyBlockService {
         Set<Class<? extends T>> subTypes = reflections.getSubTypesOf(clazz);
 
         return subTypes.stream()
+                .filter(subClass -> subClass.getPackageName().startsWith(packageName))
                 .map(subClass -> {
                     try {
                         return clazz.cast(subClass.getDeclaredConstructor().newInstance());

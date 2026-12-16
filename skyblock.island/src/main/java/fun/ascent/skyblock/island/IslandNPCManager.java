@@ -19,6 +19,7 @@ import java.util.Set;
 
 public class IslandNPCManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(IslandNPCManager.class);
+    private static final String ISLAND_NPC_PACKAGE = "fun.ascent.skyblock.island.npc";
     private static boolean initialized = false;
 
     public static void init(GlobalEventHandler handler) {
@@ -43,6 +44,9 @@ public class IslandNPCManager {
         Set<String> spawned = new HashSet<>();
         for (Class<? extends NpcDefinition> npc : npcs) {
             if (Modifier.isAbstract(npc.getModifiers()) || npc.isInterface()) {
+                continue;
+            }
+            if (!ISLAND_NPC_PACKAGE.equals(npc.getPackageName())) {
                 continue;
             }
             if (spawned.contains(npc.getName())) continue;
@@ -76,6 +80,9 @@ public class IslandNPCManager {
         
         for (Class<? extends NpcDefinition> npc : npcs) {
             if (Modifier.isAbstract(npc.getModifiers()) || npc.isInterface()) {
+                continue;
+            }
+            if (!ISLAND_NPC_PACKAGE.equals(npc.getPackageName())) {
                 continue;
             }
             

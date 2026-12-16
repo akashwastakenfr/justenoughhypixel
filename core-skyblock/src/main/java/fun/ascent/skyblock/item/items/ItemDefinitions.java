@@ -20,6 +20,7 @@ public class ItemDefinitions {
         Set<Class<? extends ItemDefinition>> classes = reflections.getSubTypesOf(ItemDefinition.class);
 
         for (Class<? extends ItemDefinition> clazz : classes) {
+            if (!clazz.getPackageName().startsWith("fun.ascent.skyblock.item.items")) continue;
             try {
                 ItemDefinition def = clazz.getDeclaredConstructor().newInstance();
                 DEFINITIONS.put(def.getItemId(), def);

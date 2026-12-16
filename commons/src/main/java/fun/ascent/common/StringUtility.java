@@ -47,6 +47,13 @@ public class StringUtility {
             Map.entry('o', "italic"),
             Map.entry('r', "reset")
     );
+    private static final Set<String> MINI_MESSAGE_TAGS = Set.of(
+            "black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple",
+            "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple",
+            "yellow", "white", "obfuscated", "bold", "strikethrough", "underlined",
+            "italic", "reset"
+    );
+    private static final Pattern HYPIXEL_TAG_PATTERN = Pattern.compile("%%([a-zA-Z_]+)%%");
     private static final Map<String, NamedTextColor> TEXT_COLORS = Map.ofEntries(
             Map.entry("black", NamedTextColor.BLACK),
             Map.entry("dark_blue", NamedTextColor.DARK_BLUE),
@@ -173,7 +180,18 @@ public class StringUtility {
             }
             output.append(current);
         }
-        return output.toString();
+
+        // Hypixel's API item descriptions use %%dark_gray%%%%italic%%-style tags.
+        String converted = output.toString();
+        Matcher matcher = HYPIXEL_TAG_PATTERN.matcher(converted);
+        StringBuilder result = new StringBuilder(converted.length());
+        while (matcher.find()) {
+            String token = matcher.group(1).toLowerCase(Locale.ROOT);
+            String replacement = MINI_MESSAGE_TAGS.contains(token) ? "<" + token + ">" : "";
+            matcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(result);
+        return result.toString();
     }
 
     public static NamedTextColor getNamedTextColor(String color) {

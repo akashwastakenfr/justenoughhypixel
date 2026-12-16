@@ -36,7 +36,7 @@ public class BazaarEntry {
         this.nameComp = iconName;
 
         this.id = id;
-        this.icon = iconItem.getItemId();
+        this.icon = icon != null ? iconItem.getItemId() : id;
         this.parent = parentEntry == null ? null : parentEntry.id;
         this.itemName = MiniMessage.miniMessage().serialize(iconName);
         this.title = MiniMessage.miniMessage().serialize(title);
@@ -76,9 +76,17 @@ public class BazaarEntry {
        };
     }
 
+    private ItemStack fallbackStack() {
+        if (this.itemToSell != null) {
+            return this.itemToSell.buildItemStack();
+        }
+        return ItemStack.of(Material.BARRIER)
+                .withCustomName(StringUtility.text("<red>Unknown Item: " + id));
+    }
+
     public ItemStack getStack(boolean isActiveCategory) {
         if(this.parentEntry == null){
-            ItemStack base = this.iconItem.buildItemStack();
+            ItemStack base = this.iconItem != null ? this.iconItem.buildItemStack() : fallbackStack();
             return base.withCustomName(this.nameComp)
                     .withLore(
                             StringUtility.text("<dark_gray>Category"),
@@ -93,8 +101,7 @@ public class BazaarEntry {
 
             ItemStack base;
             if(this.iconItem == null){
-                if(this.itemToSell != null) base = this.itemToSell.buildItemStack();
-                else base = ItemStack.of(Material.BARRIER).withCustomName(StringUtility.text("<red>Could not Find Item for ID: " + id));
+                base = fallbackStack();
             }else{
                 base = this.iconItem.buildItemStack();
             }
@@ -108,7 +115,7 @@ public class BazaarEntry {
                     StringUtility.text("<yellow>Click to view details")
             );
         }
-        ItemStack base =  this.iconItem.buildItemStack();
+        ItemStack base = this.iconItem != null ? this.iconItem.buildItemStack() : fallbackStack();
         List<Component> lore = new ArrayList<>();
         lore.add(StringUtility.text("<dark_gray>" + this.children.size() + " products"));
         lore.add(Component.empty());

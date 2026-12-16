@@ -24,7 +24,7 @@ Dungeon Hub `25569`, Dungeon `25570`, Redis `6379` (all backend ports stay
 loopback-only; only 25565 is needed by clients).
 
 Memory defaults: `PROXY_HEAP=256`, `LOBBY_HEAP=256`, `HUB_HEAP=576`,
-`ISLAND_HEAP=1024`, `DUNGEON_HUB_HEAP=320`, `DUNGEON_HEAP=384` (override any
+`ISLAND_HEAP=1024`, `DUNGEON_HUB_HEAP=320`, `DUNGEON_HEAP=640` (override any
 via environment variable).
 
 Data: SQLite at `~/AscentRuntime/data/justenoughhypixel.db`, logs in

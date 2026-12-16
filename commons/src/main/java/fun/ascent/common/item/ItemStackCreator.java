@@ -382,7 +382,7 @@ public class ItemStackCreator {
      * @return an {@link ItemStack.Builder} for a player head with the specified properties
      */
     public static ItemStack.Builder getStackHead(String name, PlayerSkin skin, int amount, List<?> lore) {
-        return clearAttributes(ItemStack.builder(Material.PLAYER_HEAD)
+        ItemStack.Builder builder = ItemStack.builder(Material.PLAYER_HEAD)
                 .set(LORE, literalLoreComponents(lore).stream()
                         .map(line -> line.decoration(TextDecoration.ITALIC, false))
                         .collect(Collectors.toList()))
@@ -393,12 +393,15 @@ public class ItemStackCreator {
                         BASE_COLOR,
                         UNBREAKABLE
                 )))
-                .set(PROFILE, new ResolvableProfile(skin))
-                .amount(amount));
+                .amount(amount);
+        if (skin != null) {
+            builder.set(PROFILE, new ResolvableProfile(skin));
+        }
+        return clearAttributes(builder);
     }
 
     public static ItemStack.Builder getStackHead(Component name, PlayerSkin skin, int amount, List<Component> lore) {
-        return clearAttributes(ItemStack.builder(Material.PLAYER_HEAD)
+        ItemStack.Builder builder = ItemStack.builder(Material.PLAYER_HEAD)
                 .set(LORE, new ArrayList<>(lore).stream()
                         .map(line -> line.decoration(TextDecoration.ITALIC, false))
                         .collect(Collectors.toList()))
@@ -409,8 +412,11 @@ public class ItemStackCreator {
                         BASE_COLOR,
                         UNBREAKABLE
                 )))
-                .set(PROFILE, new ResolvableProfile(skin))
-                .amount(amount));
+                .amount(amount);
+        if (skin != null) {
+            builder.set(PROFILE, new ResolvableProfile(skin));
+        }
+        return clearAttributes(builder);
     }
 
     public static ItemStack.Builder getUsingGUIMaterial(String name, GUIMaterial material, int amount, List<?> lore) {

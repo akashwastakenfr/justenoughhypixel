@@ -3,17 +3,24 @@ package fun.ascent.skyblock.entity.mob;
 import fun.ascent.database.Database;
 import fun.ascent.skyblock.entity.mob.impl.SpotSpawner;
 import fun.ascent.skyblock.world.WorldHandler;
+import fun.ascent.skyblock.world.region.Region;
+import fun.ascent.skyblock.world.region.RegionManager;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.instance.InstanceContainer;
+import net.minestom.server.instance.block.Block;
 import net.minestom.server.timer.TaskSchedule;
 import org.bson.Document;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -36,7 +43,7 @@ public class SpotSpawnerTicker {
                 }
 
                 if (!initialized) {
-                    initialize();
+                    initialize(world);
                 }
 
                 long now = System.currentTimeMillis();
@@ -57,7 +64,7 @@ public class SpotSpawnerTicker {
         });
     }
 
-    private static synchronized void initialize() {
+    private static synchronized void initialize(InstanceContainer world) {
         if (initialized) return;
 
         for (EntityRegistry entry : EntityRegistry.getSpotSpawners()) {
@@ -65,6 +72,9 @@ public class SpotSpawnerTicker {
             SpotSpawner.SpotConfig config = spawner.spotConfig();
 
             List<MobSpawnSpot> spots = loadSpotsFromMongo(config.collectionName());
+            if (spots.isEmpty()) {
+                spots = generateDefaultSpots(config.collectionName(), world);
+            }
 
             MobSpotData data = new MobSpotData(entry, config, spots);
             mobSpotMap.put(entry.getPrototype().getClass(), data);
@@ -74,6 +84,74 @@ public class SpotSpawnerTicker {
         }
 
         initialized = true;
+    }
+
+    private static List<MobSpawnSpot> generateDefaultSpots(String collectionName, InstanceContainer world) {
+        String regionId;
+        int count;
+        int minY;
+        int maxY;
+        switch (collectionName) {
+            case "graveyard_zombie_spots" -> { regionId = "graveyard"; count = 18; minY = 60; maxY = 88; }
+            case "graveyard_zombie_villager_spots" -> { regionId = "graveyard"; count = 5; minY = 60; maxY = 88; }
+            case "crypt_spawn_spots" -> { regionId = "crypts"; count = 12; minY = 38; maxY = 68; }
+            default -> { return new ArrayList<>(); }
+        }
+
+        Region region = RegionManager.getRegion(regionId);
+        if (region == null || world == null) return new ArrayList<>();
+
+        List<Integer> bounds = region.getBounds();
+        int minX = bounds.get(0) + 2;
+        int maxX = bounds.get(1) - 2;
+        int minZ = bounds.get(4) + 2;
+        int maxZ = bounds.get(5) - 2;
+        if (maxX <= minX || maxZ <= minZ) return new ArrayList<>();
+
+        Random random = new Random(collectionName.hashCode());
+        List<MobSpawnSpot> spots = new ArrayList<>();
+        Set<String> used = new HashSet<>();
+        int attempts = 0;
+        int maxAttempts = count * 80;
+        while (spots.size() < count && attempts < maxAttempts) {
+            attempts++;
+            int x = minX + random.nextInt(maxX - minX + 1);
+            int z = minZ + random.nextInt(maxZ - minZ + 1);
+            try {
+                world.loadChunk(new Pos(x, minY, z)).join();
+            } catch (Exception ignored) {
+                continue;
+            }
+
+            int surfaceY = -1;
+            Block surface = null;
+            for (int y = maxY; y >= minY; y--) {
+                Block block = world.getBlock(x, y, z);
+                if (!block.isAir()) {
+                    surface = block;
+                    surfaceY = y;
+                    break;
+                }
+            }
+            if (surface == null) continue;
+
+            String name = surface.name().toLowerCase(Locale.ROOT);
+            if (name.contains("water") || name.contains("lava") || name.contains("leaves")
+                    || name.contains("log") || name.contains("wood") || name.contains("plank")) {
+                continue;
+            }
+            if (!surface.isSolid()) continue;
+            if (!world.getBlock(x, surfaceY + 1, z).isAir()
+                    || !world.getBlock(x, surfaceY + 2, z).isAir()) {
+                continue;
+            }
+            if (!used.add(x + "," + surfaceY + "," + z)) continue;
+            spots.add(new MobSpawnSpot(new Pos(x + 0.5, surfaceY + 1, z + 0.5)));
+        }
+        if (!spots.isEmpty()) {
+            LOGGER.info("Generated {} default spawn spots for collection '{}'", spots.size(), collectionName);
+        }
+        return spots;
     }
 
     private static void tickMobType(MobSpotData data, InstanceContainer world, long now) {

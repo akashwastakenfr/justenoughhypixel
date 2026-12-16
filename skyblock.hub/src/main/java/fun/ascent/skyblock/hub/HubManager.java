@@ -40,6 +40,7 @@ public class HubManager {
         }
         
         spawnHubNPCs(hubInstance);
+        fun.ascent.skyblock.world.LaunchPads.init(hubInstance);
     }
 
     private static void spawnHubNPCs(Instance instance) {
@@ -51,6 +52,9 @@ public class HubManager {
         java.util.Set<String> spawned = new java.util.HashSet<>();
         for (Class<? extends NpcDefinition> npc : npcs) {
             if (Modifier.isAbstract(npc.getModifiers()) || npc.isInterface()) {
+                continue;
+            }
+            if (!"fun.ascent.skyblock.hub.npc".equals(npc.getPackageName())) {
                 continue;
             }
             if (spawned.contains(npc.getName())) continue;

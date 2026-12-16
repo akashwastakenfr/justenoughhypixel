@@ -26,6 +26,7 @@ public class EventManager {
                 .addClassLoaders(EventManager.class.getClassLoader()));
         Set<Class<? extends SEvent>> events = reflections.getSubTypesOf(SEvent.class);
         for (Class<? extends SEvent> event : events) {
+            if (!event.getPackageName().startsWith("fun.ascent.skyblock.events.impl")) continue;
             if (Modifier.isAbstract(event.getModifiers()) || event.isInterface()) {
                 continue;
             }

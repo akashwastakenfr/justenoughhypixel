@@ -22,6 +22,7 @@ public class ShopRegistry {
             if (Modifier.isAbstract(shop.getModifiers()) || shop.isInterface()) {
                 continue;
             }
+            if (!shop.getPackageName().startsWith("fun.ascent.skyblock.shop.impl")) continue;
             try {
                 ShopData definition = shop.getDeclaredConstructor().newInstance();
                 register(definition);

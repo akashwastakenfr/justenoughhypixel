@@ -1,8 +1,14 @@
 package fun.ascent.skyblock.dungeon_hub;
 
+import fun.ascent.common.npc.AscentNpc;
+import fun.ascent.common.npc.NpcDefinition;
 import fun.ascent.common.world.PolarWorlds;
 import fun.ascent.common.world.WorldRegistry;
 import fun.ascent.skyblock.dungeon.DungeonHubServiceRegistry;
+import fun.ascent.skyblock.dungeon_hub.npc.DungeonHubMalikNPC;
+import fun.ascent.skyblock.dungeon_hub.npc.DungeonHubMortNPC;
+import fun.ascent.skyblock.dungeon_hub.npc.DungeonHubOpheliaNPC;
+import fun.ascent.skyblock.npc.SkyblockNPCManager;
 import lombok.Getter;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
@@ -29,6 +35,12 @@ public class DungeonHubManager {
         createDungeonHubWorld();
     }
 
+    private static void registerNpc(NpcDefinition definition) {
+        if (SkyblockNPCManager.getNPCbyID(definition.id()) != null) return;
+        SkyblockNPCManager.registerNPC(new AscentNpc(definition));
+        LOGGER.info("Registered Dungeon Hub NPC: {}", definition.id());
+    }
+
     private static void createDungeonHubWorld() {
         try {
             InstanceContainer container = MinecraftServer.getInstanceManager().createInstanceContainer();
@@ -36,6 +48,9 @@ public class DungeonHubManager {
             container.setChunkLoader(PolarWorlds.setupMemoryPolarWorld(Path.of("maps/dungeon_hub.polar"), -1));
             dungeonHubInstance = container;
             DungeonHubServiceRegistry.register(container, SPAWN);
+            registerNpc(new DungeonHubMortNPC(container));
+            registerNpc(new DungeonHubMalikNPC(container));
+            registerNpc(new DungeonHubOpheliaNPC(container));
             LOGGER.info("Dungeon Hub world loaded successfully.");
         } catch (Exception e) {
             LOGGER.error("Failed to load Dungeon Hub world!", e);

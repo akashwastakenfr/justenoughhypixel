@@ -47,6 +47,7 @@ public class ServerOutboundMessage {
                 .addClassLoaders(ServerOutboundMessage.class.getClassLoader()));
         Set<Class<? extends ProtocolObject>> classes = reflections.getSubTypesOf(ProtocolObject.class);
         for (Class<? extends ProtocolObject> clazz : classes) {
+            if (!clazz.getPackageName().startsWith("fun.ascent.common.protocol.objects")) continue;
             try {
                 ProtocolObject obj = clazz.getDeclaredConstructor().newInstance();
                 protocolObjects.put(clazz.getSimpleName(), obj);

@@ -77,11 +77,18 @@ public class MinionPersistence {
         SkyblockMinion chosenMinion = null;
         for (double yCandidate : yCandidates) {
             Pos candidatePos = new Pos(x, yCandidate, z, yaw, pitch);
+            try {
+                instance.loadChunk(candidatePos).join();
+            } catch (Exception ignored) {
+            }
             SkyblockMinion candidateMinion = MinionFactory.create(owner, type, tier, instance, candidatePos);
 
-            if (MinionLayoutValidator.validate(candidateMinion).valid()) {
-                chosenMinion = candidateMinion;
-                break;
+            try {
+                if (MinionLayoutValidator.validate(candidateMinion).valid()) {
+                    chosenMinion = candidateMinion;
+                    break;
+                }
+            } catch (Exception ignored) {
             }
         }
 
