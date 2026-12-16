@@ -76,7 +76,8 @@ public final class CoreProxy {
         serviceRegistryManager = new ServiceRegistryManager(logger);
         serviceRegistryManager.start();
 
-        proxy.getEventManager().register(this, this);
+        // Velocity automatically registers the plugin main instance's @Subscribe methods.
+        // Only the separate listener object needs explicit registration.
         proxy.getEventManager().register(this, new ConnectionListener());
     }
 

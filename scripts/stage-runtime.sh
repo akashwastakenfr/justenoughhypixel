@@ -25,6 +25,9 @@ copy "$ROOT/proxy/velocity.toml" "$OUT/velocity.toml"
 copy "$ROOT/proxy/lang" "$OUT/lang"
 # One merged plugin jar: CoreProxy + DiscordSync commands + embedded social services.
 cp "$ROOT/core-proxy/build/libs/CoreProxy.jar" "$OUT/plugins/CoreProxy.jar"
+# ViaVersion: our backends speak 1.21.11 (protocol 774), no backend auto-ping needed.
+mkdir -p "$OUT/plugins/viaversion"
+cp "$ROOT/proxy/viaversion-config.yml" "$OUT/plugins/viaversion/config.yml"
 
 # Game assets and data-driven content (kept intact; the archive handles compression)
 copy "$ROOT/maps" "$OUT/maps"
