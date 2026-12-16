@@ -70,7 +70,7 @@ On first run a random `forwarding.secret` is generated for Velocity and the back
 .\scripts\start-all.ps1 -Stop
 ```
 
-Join on `localhost:25565`.
+Join on `localhost:25565`. The proxy runs in **offline/cracked mode** (`online-mode = false` in `velocity.toml`), so any username works without a Mojang/Microsoft login. Only port 25565 should ever be exposed; backend ports (25566-25570) stay local because they trust Velocity's forwarding secret.
 
 ### Supported Minecraft versions
 

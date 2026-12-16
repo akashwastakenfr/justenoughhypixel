@@ -1,7 +1,9 @@
 # Drop CoreProxy.jar into Velocity's plugins directory. Players join lobby
 # first, then use lobby NPCs or commands to move to backend servers.
 bind = "0.0.0.0:25565"
-online-mode = true
+# Offline/cracked mode: any username can join, no Mojang authentication required.
+# Backends still trust Velocity via the shared forwarding.secret (never expose backend ports).
+online-mode = false
 player-info-forwarding-mode = "modern"
 #If you are using modern or BungeeGuard IP forwarding, configure a file that contains a unique secret here.
 #The file is expected to be UTF-8 encoded and not empty.
