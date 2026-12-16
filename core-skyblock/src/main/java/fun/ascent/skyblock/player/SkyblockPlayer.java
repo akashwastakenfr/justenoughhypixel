@@ -220,6 +220,22 @@ public class SkyblockPlayer extends Player {
                             armorPiece, EnchantmentRegistry.PROTECTION);
                     bonus += protLevel * 4.0;
                 }
+                if (stat == Stats.HEALTH_REGEN) {
+                    bonus += EnchantmentNBT.getEnchantmentLevel(
+                            armorPiece, EnchantmentRegistry.REJUVENATE) * 5.0;
+                }
+                if (stat == Stats.TRUE_DEFENSE) {
+                    bonus += EnchantmentNBT.getEnchantmentLevel(
+                            armorPiece, EnchantmentRegistry.TRUE_PROTECTION) * 5.0;
+                }
+                if (stat == Stats.SPEED && slot == EquipmentSlot.BOOTS) {
+                    bonus += EnchantmentNBT.getEnchantmentLevel(
+                            armorPiece, EnchantmentRegistry.SUGAR_RUSH) * 2.0;
+                }
+                if (stat == Stats.INTELLIGENCE && slot == EquipmentSlot.HELMET) {
+                    bonus += EnchantmentNBT.getEnchantmentLevel(
+                            armorPiece, EnchantmentRegistry.BIG_BRAIN) * 5.0;
+                }
             }
         }
 

@@ -95,6 +95,16 @@ public class CombatCalculator {
             enchantBoost += (cubismLevel * 0.10);
         }
 
+        int baneLevel = EnchantmentNBT.getEnchantmentLevel(held, EnchantmentRegistry.BANE_OF_ARTHROPODS);
+        if (baneLevel > 0 && isArthropod(mob.getEntityType())) {
+            enchantBoost += (baneLevel * 0.08);
+        }
+
+        int impalingLevel = EnchantmentNBT.getEnchantmentLevel(held, EnchantmentRegistry.IMPALING);
+        if (impalingLevel > 0 && isAquatic(mob.getEntityType())) {
+            enchantBoost += (impalingLevel * 0.12);
+        }
+
         damage *= (1.0 + enchantBoost);
 
         int lethalityLevel = EnchantmentNBT.getEnchantmentLevel(held, EnchantmentRegistry.LETHALITY);
@@ -166,6 +176,21 @@ public class CombatCalculator {
 
     private static boolean isCubismMob(EntityType type) {
         return type == EntityType.SLIME || type == EntityType.MAGMA_CUBE || type == EntityType.CREEPER;
+    }
+
+    private static boolean isArthropod(EntityType type) {
+        return type == EntityType.SPIDER || type == EntityType.CAVE_SPIDER
+                || type == EntityType.SILVERFISH || type == EntityType.ENDERMITE
+                || type == EntityType.BEE;
+    }
+
+    private static boolean isAquatic(EntityType type) {
+        return type == EntityType.DROWNED || type == EntityType.GUARDIAN
+                || type == EntityType.ELDER_GUARDIAN || type == EntityType.SQUID
+                || type == EntityType.GLOW_SQUID || type == EntityType.COD
+                || type == EntityType.SALMON || type == EntityType.TROPICAL_FISH
+                || type == EntityType.PUFFERFISH || type == EntityType.AXOLOTL
+                || type == EntityType.TURTLE || type == EntityType.DOLPHIN;
     }
 
     private static double playerStat(SkyblockPlayer player, Stats stat) {

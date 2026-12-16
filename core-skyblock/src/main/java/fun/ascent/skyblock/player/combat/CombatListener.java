@@ -85,6 +85,33 @@ public class CombatListener {
 
         mob.damage(new Damage(DamageType.PLAYER_ATTACK, player, player, player.getPosition(), result.damageFloat()));
 
+        if (!mob.isDead() && mob.getInstance() != null) {
+            int knockbackLevel = fun.ascent.skyblock.enchantment.EnchantmentNBT.getEnchantmentLevel(held, fun.ascent.skyblock.enchantment.EnchantmentRegistry.KNOCKBACK);
+            if (knockbackLevel > 0) {
+                double dx = mob.getPosition().x() - player.getPosition().x();
+                double dz = mob.getPosition().z() - player.getPosition().z();
+                double len = Math.sqrt(dx * dx + dz * dz);
+                if (len > 0.001) {
+                    double strength = 0.6 + knockbackLevel * 0.45;
+                    mob.setVelocity(new net.minestom.server.coordinate.Vec(dx / len * strength, 0.35, dz / len * strength));
+                }
+            }
+
+            int fireAspectLevel = fun.ascent.skyblock.enchantment.EnchantmentNBT.getEnchantmentLevel(held, fun.ascent.skyblock.enchantment.EnchantmentRegistry.FIRE_ASPECT);
+            if (fireAspectLevel > 0) {
+                double burnDamage = fireAspectLevel * 5.0;
+                for (int tick = 1; tick <= 3; tick++) {
+                    net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> {
+                        if (mob.isDead() || mob.isRemoved() || mob.getInstance() == null) return;
+                        mob.damage(new Damage(DamageType.MAGIC, player, player, player.getPosition(), (float) burnDamage));
+                        if (mob.getInstance() != null) {
+                            DamageIndicator.spawn(mob.getInstance(), mob.getPosition().add(0, 0.6, 0), burnDamage, false);
+                        }
+                    }).delay(net.minestom.server.timer.TaskSchedule.tick(tick * 20)).schedule();
+                }
+            }
+        }
+
         int lifeStealLevel = fun.ascent.skyblock.enchantment.EnchantmentNBT.getEnchantmentLevel(held, fun.ascent.skyblock.enchantment.EnchantmentRegistry.LIFE_STEAL);
         if (lifeStealLevel > 0) {
             double maxHealth = player.maxStat(Stats.HEALTH);

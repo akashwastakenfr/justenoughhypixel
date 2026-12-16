@@ -372,6 +372,19 @@ public class BlockManager {
         return null;
     }
 
+    private static Material smeltResult(Material material) {
+        if (material == Material.IRON_ORE || material == Material.DEEPSLATE_IRON_ORE) return Material.IRON_INGOT;
+        if (material == Material.GOLD_ORE || material == Material.DEEPSLATE_GOLD_ORE) return Material.GOLD_INGOT;
+        if (material == Material.COPPER_ORE || material == Material.DEEPSLATE_COPPER_ORE) return Material.COPPER_INGOT;
+        if (material == Material.SAND || material == Material.RED_SAND) return Material.GLASS;
+        if (material == Material.CLAY) return Material.TERRACOTTA;
+        if (material == Material.COBBLESTONE || material == Material.COBBLED_DEEPSLATE) return Material.STONE;
+        if (material == Material.STONE || material == Material.DEEPSLATE) return Material.SMOOTH_STONE;
+        if (material == Material.NETHERRACK) return Material.NETHER_BRICK;
+        if (material == Material.CACTUS) return Material.GREEN_DYE;
+        return material;
+    }
+
     public static void handleBlockBreak(SkyblockPlayer player, Instance instance, Pos pos, Block brokenBlock) {
         Region region = RegionManager.getRegion(instance, pos);
         RegionType regionType = region != null ? region.getType() : RegionType.HUB;
@@ -381,6 +394,11 @@ public class BlockManager {
         if (enchants != null && enchants.enchantments().containsKey(Enchantment.SILK_TOUCH)) {
             hasSilkTouch = true;
         }
+        if (EnchantmentNBT.getEnchantmentLevel(handItem, EnchantmentRegistry.SILK_TOUCH) > 0) {
+            hasSilkTouch = true;
+        }
+        boolean smeltingTouch = EnchantmentNBT.getEnchantmentLevel(handItem, EnchantmentRegistry.SMELTING_TOUCH) > 0;
+        boolean telekinesis = EnchantmentNBT.getEnchantmentLevel(handItem, EnchantmentRegistry.TELEKINESIS) > 0;
         int fortuneEnchantLevel = EnchantmentNBT.getEnchantmentLevel(handItem, EnchantmentRegistry.FORTUNE);
         int efficiencyEnchantLevel = EnchantmentNBT.getEnchantmentLevel(handItem, EnchantmentRegistry.EFFICIENCY);
 
@@ -442,6 +460,9 @@ public class BlockManager {
                         }
 
                         if (shouldDrop) {
+                            if (smeltingTouch && !hasSilkTouch) {
+                                dropMaterial = smeltResult(dropMaterial);
+                            }
                             player.getInventory().addItemStack(ItemRegistry.createSkyblockOrVanillaStack(dropMaterial, 1));
                         }
                     }
@@ -499,16 +520,23 @@ public class BlockManager {
             SkyblockItem skyItem = sbBlock.skyblockItemId != null ?
                 ItemRegistry.getItem(sbBlock.skyblockItemId) : null;
 
+            if (smeltingTouch && skyItem != null && "COBBLESTONE".equals(skyItem.getItemId())) {
+                SkyblockItem stone = ItemRegistry.getItem("STONE");
+                if (stone != null) skyItem = stone;
+            }
+
             if (skyItem != null) {
                 dropStack = skyItem.buildItemStack(player).withAmount(dropAmount);
             } else {
-                dropStack = ItemRegistry.createSkyblockOrVanillaStack(sbBlock.vanillaMaterial, dropAmount);
+                Material dropMaterial = sbBlock.vanillaMaterial;
+                if (smeltingTouch) dropMaterial = smeltResult(dropMaterial);
+                dropStack = ItemRegistry.createSkyblockOrVanillaStack(dropMaterial, dropAmount);
             }
         }
 
         if (dropAmount > 0 || usedSilkTouchOnOre) {
             var profileData = player.getActiveProfileData();
-            boolean teleportsToInventory = profileData != null && profileData.level != null && profileData.level.curLevel >= 6;
+            boolean teleportsToInventory = telekinesis || (profileData != null && profileData.level != null && profileData.level.curLevel >= 6);
 
             if (teleportsToInventory) {
                 player.getInventory().addItemStack(dropStack);

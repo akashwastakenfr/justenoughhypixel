@@ -28,7 +28,20 @@ public enum EnchantmentRegistry {
     VAMPIRISM("Vampirism", new VampirismEnchantment()),
     TRIPLE_STRIKE("Triple-Strike", new TripleStrikeEnchantment()),
     THUNDERLORD("Thunderlord", new ThunderlordEnchantment()),
-    CLEAVE("Cleave", new CleaveEnchantment());
+    CLEAVE("Cleave", new CleaveEnchantment()),
+    BANE_OF_ARTHROPODS("Bane of Arthropods", new BaneOfArthropodsEnchantment()),
+    IMPALING("Impaling", new ImpalingEnchantment()),
+    FIRE_ASPECT("Fire Aspect", new FireAspectEnchantment()),
+    KNOCKBACK("Knockback", new KnockbackEnchantment()),
+    EXPERIENCE("Experience", new ExperienceEnchantment()),
+    LOOTING("Looting", new LootingEnchantment()),
+    TELEKINESIS("Telekinesis", new TelekinesisEnchantment()),
+    SMELTING_TOUCH("Smelting Touch", new SmeltingTouchEnchantment()),
+    SILK_TOUCH("Silk Touch", new SilkTouchEnchantment()),
+    REJUVENATE("Rejuvenate", new RejuvenateEnchantment()),
+    TRUE_PROTECTION("True Protection", new TrueProtectionEnchantment()),
+    SUGAR_RUSH("Sugar Rush", new SugarRushEnchantment()),
+    BIG_BRAIN("Big Brain", new BigBrainEnchantment());
 
     private final String displayName;
     private final Enchantment enchantment;

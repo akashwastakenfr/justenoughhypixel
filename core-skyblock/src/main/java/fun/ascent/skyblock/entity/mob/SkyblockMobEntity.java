@@ -6,6 +6,8 @@ import fun.ascent.skyblock.entity.display.FloatingTextEntity;
 import fun.ascent.skyblock.entity.loot.DropTable;
 import fun.ascent.skyblock.entity.loot.MobDrop;
 import fun.ascent.skyblock.entity.mob.impl.SkinOverride;
+import fun.ascent.skyblock.enchantment.EnchantmentNBT;
+import fun.ascent.skyblock.enchantment.EnchantmentRegistry;
 import fun.ascent.skyblock.item.ItemNBT;
 import fun.ascent.skyblock.item.ItemRegistry;
 import fun.ascent.skyblock.player.SkyblockPlayer;
@@ -134,7 +136,10 @@ public abstract class SkyblockMobEntity extends EntityCreature {
         if (getLastDamageSource() != null && getLastDamageSource().getAttacker() instanceof SkyblockPlayer killer) {
             onKilledBy();
 
-            double combatXp = combatXpReward();
+            ItemStack killerHand = killer.getEquipment(EquipmentSlot.MAIN_HAND);
+            int experienceLevel = EnchantmentNBT.getEnchantmentLevel(killerHand, EnchantmentRegistry.EXPERIENCE);
+
+            double combatXp = combatXpReward() * (1.0 + experienceLevel * 0.125);
             if (combatXp > 0) {
                 SkillRegistry.grantXp(killer, SkillType.COMBAT, combatXp);
             }
@@ -150,13 +155,26 @@ public abstract class SkyblockMobEntity extends EntityCreature {
                 orb.setInstance(getInstance(), getPosition().add(0, 0.5, 0));
             }
 
+            int lootingLevel = EnchantmentNBT.getEnchantmentLevel(killerHand, EnchantmentRegistry.LOOTING);
+            boolean telekinesis = EnchantmentNBT.getEnchantmentLevel(killerHand, EnchantmentRegistry.TELEKINESIS) > 0;
             DropTable table = dropTable();
             if (table != null && getInstance() != null) {
                 Pos dropPos = getPosition().add(0, 0.5, 0);
                 for (MobDrop drop : table.roll(killer)) {
-                    ItemStack stack = drop.item().withAmount(drop.rolledAmount());
+                    int amount = drop.rolledAmount();
+                    if (lootingLevel > 0) {
+                        double bonus = lootingLevel * 0.15;
+                        int extra = (int) bonus;
+                        if (Math.random() < bonus - extra) extra++;
+                        amount += extra;
+                    }
+                    ItemStack stack = drop.item().withAmount(amount);
                     if (ItemNBT.getItemId(stack) == null) {
                         stack = ItemRegistry.createSkyblockOrVanillaStack(stack.material(), stack.amount());
+                    }
+                    if (telekinesis) {
+                        boolean added = killer.getInventory().addItemStack(stack);
+                        if (added) continue;
                     }
                     DroppedItemEntity dropped = new DroppedItemEntity(stack, killer);
                     dropped.setInstance(getInstance(), dropPos);
