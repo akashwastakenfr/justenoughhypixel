@@ -54,6 +54,19 @@ public class CollectionItemMenu {
             }
             if (slot == BACK_SLOT) {
                 CollectionCategoryMenu.open(pl, category);
+                return;
+            }
+            for (int i = 0; i < TIER_SLOTS.length && i < collection.rewards().size(); i++) {
+                if (slot == TIER_SLOTS[i]) {
+                    CollectionCategory.CollectionReward reward = collection.rewards().get(i);
+                    pl.sendMessage(text("<yellow>" + collection.name() + " " + StringUtility.getAsRomanNumeral(i + 1)
+                            + " <gray>- requires <white>" + CollectionMenuFormat.formatNumber(reward.requirement())
+                            + " <gray>collected."));
+                    pl.playSound(net.kyori.adventure.sound.Sound.sound(
+                            net.kyori.adventure.key.Key.key("ui.button.click"),
+                            net.kyori.adventure.sound.Sound.Source.PLAYER, 0.8f, 1.2f));
+                    return;
+                }
             }
         });
 

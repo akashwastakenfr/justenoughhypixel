@@ -47,6 +47,11 @@ public class BoosterCookieMenu extends InventoryGUI {
         set(new GUIClickableItem(11) {
             @Override
             public void run(InventoryPreClickEvent e, Player player) {
+                if (player instanceof SkyblockPlayer sp) {
+                    sp.sendMessage(text("<aqua>Bits <gray>- Bits can be spent in the Community Shop."));
+                    sp.sendMessage(text("<gray>Bits Purse: <aqua>" + String.format("%,d", (int) plProfile.playerBits)));
+                    sp.sendMessage(text("<gray>Bits Available: <aqua>" + String.format("%,d", (int) plProfile.cookieBits)));
+                }
             }
 
             @Override
@@ -89,6 +94,10 @@ public class BoosterCookieMenu extends InventoryGUI {
         set(new GUIClickableItem(13) {
             @Override
             public void run(InventoryPreClickEvent e, Player player) {
+                if (player instanceof SkyblockPlayer sp) {
+                    sp.sendMessage(text("<gold>Booster Cookie <gray>- Consume a Booster Cookie to activate the Cookie Buff for 4 days."));
+                    sp.sendMessage(text("<gray>Buy Booster Cookies from Elizabeth in the Community Center."));
+                }
             }
 
             @Override
@@ -171,7 +180,7 @@ public class BoosterCookieMenu extends InventoryGUI {
         set(new GUIClickableItem(15) {
             @Override
             public void run(InventoryPreClickEvent e, Player player) {
-                player.sendMessage(text("<green>Gems are purchasable from our webstore at store.ascent.eu!"));
+                player.sendMessage(text("<green>Gems are purchasable from the Hypixel webstore at store.hypixel.net!"));
             }
 
             @Override
@@ -186,7 +195,7 @@ public class BoosterCookieMenu extends InventoryGUI {
                 lore.add(Component.empty());
                 lore.add(miniMessage().deserialize("You have: <green>0 Gems").decoration(TextDecoration.ITALIC, false));
                 lore.add(miniMessage().deserialize("<dark_gray>Gems can be purchased from our").decoration(TextDecoration.ITALIC, false));
-                lore.add(miniMessage().deserialize("<dark_gray>webstore at <aqua>store.ascent.eu").decoration(TextDecoration.ITALIC, false));
+                lore.add(miniMessage().deserialize("<dark_gray>webstore at <aqua>store.hypixel.net").decoration(TextDecoration.ITALIC, false));
                 lore.add(Component.empty());
                 lore.add(miniMessage().deserialize("<yellow>Click to get link!"));
 

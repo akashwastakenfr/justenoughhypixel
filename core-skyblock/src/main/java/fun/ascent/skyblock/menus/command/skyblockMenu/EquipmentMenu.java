@@ -51,6 +51,10 @@ public class EquipmentMenu {
         return MM.deserialize(text).decoration(TextDecoration.ITALIC, false);
     }
 
+    private static Component text(String s) {
+        return t(s);
+    }
+
     public static void open(SkyblockPlayer player) {
         Inventory inv = new Inventory(InventoryType.CHEST_6_ROW, t("Your Equipment and Stats"));
 
@@ -67,6 +71,25 @@ public class EquipmentMenu {
                 player.closeInventory();
             } else if (slot == BACK_SLOT) {
                 fun.ascent.skyblock.menus.SkyblockMenu.open(player);
+            } else if (isStatSlot(slot)) {
+                StatCategory cat = slotToCategory(slot);
+                if (cat != null) {
+                    player.sendMessage(text("<aqua>Your " + cat.name().charAt(0) + cat.name().substring(1).toLowerCase() + " Stats:"));
+                    boolean any = false;
+                    for (Stats stat : Stats.values()) {
+                        if (stat.getStatCategory() != cat) continue;
+                        double value = player.playerStat(stat);
+                        if (value == 0 && stat.getBaseStat() == 0) continue;
+                        any = true;
+                        String suffix = stat.getStatIntType() ? "%" : "";
+                        player.sendMessage(text(" " + stat.getStatColor() + stat.getStatFormattedDisplay()
+                                + ": <white>" + (int) value + suffix));
+                    }
+                    if (!any) player.sendMessage(text(" <dark_gray>No stats in this category."));
+                }
+            } else if (slot == HELD_ITEM_SLOT || slot == HELMET_SLOT || slot == CHESTPLATE_SLOT
+                    || slot == LEGGINGS_SLOT || slot == BOOTS_SLOT) {
+                player.sendMessage(text("<gray>Equip armor and hold items in your inventory to update your equipment."));
             }
         });
 
@@ -108,6 +131,24 @@ public class EquipmentMenu {
                 .customName(t("<dark_gray>Empty " + slotName + " Slot"))
                 .lore(lore)
                 .build();
+    }
+
+    private static boolean isStatSlot(int slot) {
+        return slotToCategory(slot) != null;
+    }
+
+    private static StatCategory slotToCategory(int slot) {
+        return switch (slot) {
+            case COMBAT_STATS_SLOT -> StatCategory.COMBAT;
+            case MINING_STATS_SLOT -> StatCategory.MINING;
+            case FARMING_STATS_SLOT -> StatCategory.FARMING;
+            case FORAGING_STATS_SLOT -> StatCategory.FORAGING;
+            case FISHING_STATS_SLOT -> StatCategory.FISHING;
+            case MISC_STATS_SLOT -> StatCategory.MISC;
+            case HUNTING_STATS_SLOT -> StatCategory.HUNTING;
+            case WISDOM_STATS_SLOT -> StatCategory.WISDOM;
+            default -> null;
+        };
     }
 
     private static void placeStatCategories(Inventory inv, SkyblockPlayer player) {

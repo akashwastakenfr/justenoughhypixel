@@ -51,7 +51,12 @@ public class WorldHandler {
         try {
             if (!world.save) {
                 int radius = world.name.equalsIgnoreCase("island") ? 3 : -1;
-                container.setChunkLoader(PolarWorlds.setupMemoryPolarWorld(world.templateFile.toPath(), radius));
+                net.minestom.server.instance.ChunkLoader loader =
+                        PolarWorlds.setupMemoryPolarWorld(world.templateFile.toPath(), radius);
+                if (world.name.equalsIgnoreCase("lobby")) {
+                    loader = new fun.ascent.skyblock.world.HubWorldChunkLoader(loader);
+                }
+                container.setChunkLoader(loader);
             } else {
                 container.setChunkLoader(WorldLoaderUtils.setupTemplateWorld(world.templateFile.toPath(), world.worldFile.toPath()));
             }

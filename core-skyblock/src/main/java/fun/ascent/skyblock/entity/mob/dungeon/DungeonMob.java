@@ -38,6 +38,7 @@ public class DungeonMob extends SkyblockMobEntity {
     private final boolean boss;
     private final Runnable onKill;
     private boolean killCallbackFired;
+    private boolean shielded;
 
     public DungeonMob(EntityType type, String name, int level, double health, double damage, double speed,
                       double combatXp, double coins, int orbXp, MobCategory category,
@@ -74,6 +75,20 @@ public class DungeonMob extends SkyblockMobEntity {
         } else if (type == EntityType.DROWNED) {
             setEquipment(EquipmentSlot.MAIN_HAND, ItemStack.of(Material.TRIDENT));
         }
+    }
+
+    public void setShielded(boolean shielded) {
+        this.shielded = shielded;
+    }
+
+    public boolean isShielded() {
+        return shielded;
+    }
+
+    @Override
+    public boolean damage(@NotNull net.minestom.server.entity.damage.Damage source) {
+        if (shielded) return false;
+        return super.damage(source);
     }
 
     @Override

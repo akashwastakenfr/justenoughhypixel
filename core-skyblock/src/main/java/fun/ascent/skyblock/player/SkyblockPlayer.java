@@ -45,6 +45,7 @@ public class SkyblockPlayer extends Player {
     private final PlayerShopData shoppingData = new PlayerShopData();
 
     private final Map<String, Map<Stats, Double>> statEffects = new HashMap<>();
+    private final Map<String, Long> effectExpiries = new HashMap<>();
     private final Map<String, Task> effectTasks = new HashMap<>();
     private final Map<String, Long> abilityCooldowns = new HashMap<>();
 
@@ -256,16 +257,79 @@ public class SkyblockPlayer extends Player {
         Task existing = effectTasks.remove(effectId);
         if (existing != null) existing.cancel();
         statEffects.put(effectId, bonuses);
+        long expiry = System.currentTimeMillis() + durationSeconds * 1000L;
+        effectExpiries.put(effectId, expiry);
+        if ("god_potion".equals(effectId)) {
+            applyGodPotionVanillaEffects(durationSeconds);
+            try {
+                PlayerRepository.setField(getUuid(), "skyblock.god_potion_expires", expiry);
+            } catch (Exception ignored) {}
+        }
         updatePlayer();
         Task task = MinecraftServer.getSchedulerManager()
                 .buildTask(() -> {
                     statEffects.remove(effectId);
+                    effectExpiries.remove(effectId);
                     effectTasks.remove(effectId);
+                    if ("god_potion".equals(effectId)) {
+                        try {
+                            PlayerRepository.removeField(getUuid(), "skyblock.god_potion_expires");
+                        } catch (Exception ignored) {}
+                    }
                     updatePlayer();
                 })
                 .delay(TaskSchedule.seconds(durationSeconds))
                 .schedule();
         effectTasks.put(effectId, task);
+    }
+
+    private static net.minestom.server.potion.PotionEffect potionEffect(String key) {
+        net.minestom.server.potion.PotionEffect effect =
+                net.minestom.server.potion.PotionEffect.fromKey("minecraft:" + key);
+        if (effect == null) effect = net.minestom.server.potion.PotionEffect.fromKey(key);
+        return effect;
+    }
+
+    private void applyGodPotionVanillaEffects(int durationSeconds) {
+        int ticks = Math.max(20, Math.min(durationSeconds, 24 * 60 * 60) * 20);
+        addPotionEffect("jump_boost", ticks, 2);
+        addPotionEffect("night_vision", ticks, 0);
+        addPotionEffect("fire_resistance", ticks, 0);
+        addPotionEffect("water_breathing", ticks, 0);
+    }
+
+    private void addPotionEffect(String key, int durationTicks, int amplifier) {
+        var effect = potionEffect(key);
+        if (effect == null) return;
+        addEffect(new net.minestom.server.potion.Potion(effect, durationTicks, amplifier));
+    }
+
+    /** Re-applies God Potion stat/vanilla effects after switching servers or relogging. */
+    public void restorePersistedEffects() {
+        try {
+            long expiry = PlayerRepository.getField(getUuid(), "skyblock.god_potion_expires", 0L);
+            if (expiry <= 0) return;
+            long remainingMs = expiry - System.currentTimeMillis();
+            if (remainingMs <= 0) {
+                PlayerRepository.removeField(getUuid(), "skyblock.god_potion_expires");
+                return;
+            }
+            if (statEffects.containsKey("god_potion")) return;
+            int seconds = (int) Math.max(1, remainingMs / 1000L);
+            // Keep the original expiry instead of extending it.
+            applyEffect("god_potion", fun.ascent.skyblock.item.items.consumables.GodPotion.getBonuses(), seconds);
+            long newExpiry = System.currentTimeMillis() + seconds * 1000L;
+            effectExpiries.put("god_potion", expiry);
+            PlayerRepository.setField(getUuid(), "skyblock.god_potion_expires", expiry);
+        } catch (Exception ignored) {}
+    }
+
+    public Map<String, Map<Stats, Double>> getActiveStatEffects() {
+        return Collections.unmodifiableMap(statEffects);
+    }
+
+    public Map<String, Long> getEffectExpiries() {
+        return Collections.unmodifiableMap(effectExpiries);
     }
 
     public boolean startCooldown(String key, int seconds) {

@@ -1,34 +1,36 @@
 package fun.ascent.skyblock.item.items;
 
-import org.reflections.Reflections;
-
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Set;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Registry of custom item behaviour definitions.
+ *
+ * <p>Uses the explicit {@link ItemCatalog} manifest instead of scanning the
+ * classpath with Reflections. This is faster on the fat runtime jar and makes
+ * adding/removing item behaviours a one-line change.</p>
+ */
 public class ItemDefinitions {
     private static final Logger LOGGER = LoggerFactory.getLogger(ItemDefinitions.class);
     private static final Map<String, ItemDefinition> DEFINITIONS = new HashMap<>();
 
     public static void init() {
-        Reflections reflections = new Reflections(new org.reflections.util.ConfigurationBuilder()
-                .setUrls(org.reflections.util.ClasspathHelper.forPackage("fun.ascent.skyblock.item.items", ItemDefinitions.class.getClassLoader()))
-                .addClassLoaders(ItemDefinitions.class.getClassLoader()));
-        Set<Class<? extends ItemDefinition>> classes = reflections.getSubTypesOf(ItemDefinition.class);
-
-        for (Class<? extends ItemDefinition> clazz : classes) {
-            if (!clazz.getPackageName().startsWith("fun.ascent.skyblock.item.items")) continue;
-            try {
-                ItemDefinition def = clazz.getDeclaredConstructor().newInstance();
-                DEFINITIONS.put(def.getItemId(), def);
-            } catch (Exception e) {
-                LOGGER.error("Failed to register item definition: {}", clazz.getSimpleName(), e);
+        DEFINITIONS.clear();
+        try {
+            for (ItemDefinition def : ItemCatalog.all()) {
+                if (def.getItemId() == null) continue;
+                ItemDefinition previous = DEFINITIONS.put(def.getItemId(), def);
+                if (previous != null) {
+                    LOGGER.warn("Duplicate item definition for {}: {} replaced by {}",
+                            def.getItemId(), previous.getClass().getSimpleName(), def.getClass().getSimpleName());
+                }
             }
+        } catch (Throwable t) {
+            LOGGER.error("Failed to initialise item definitions", t);
         }
-
         LOGGER.info("Registered {} item definitions.", DEFINITIONS.size());
     }
 

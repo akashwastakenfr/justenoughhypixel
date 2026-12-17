@@ -33,7 +33,7 @@ public class MovePlayerEvent extends SEvent<PlayerMoveEvent> {
                     Region cur = RegionManager.getRegion(container,sbPlayer.getPosition());
                     if(cur.getType() != RegionType.VILLAGE) return;
                     // In Hub, portal sends to Island server
-                    String targetServer = ServerLookup.findAnyByPrefix("island");
+                    String targetServer = fun.ascent.common.redis.ServerNames.island();
                     if (targetServer != null) {
                         sbPlayer.sendMessage("§aSending you to your island...");
                         if (sbPlayer.getActiveProfile() != null) {
@@ -46,7 +46,7 @@ public class MovePlayerEvent extends SEvent<PlayerMoveEvent> {
                     }
                 } else if (serverType.equalsIgnoreCase("ISLAND")) {
                     // On Island, portal sends to Hub
-                    String targetServer = ServerLookup.findAnyByPrefix("skyblock");
+                    String targetServer = fun.ascent.common.redis.ServerNames.hub();
                     if (targetServer != null) {
                         sbPlayer.sendMessage("§aReturning to SkyBlock Hub...");
                         if (sbPlayer.getActiveProfile() != null) {

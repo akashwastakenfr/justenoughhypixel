@@ -20,9 +20,9 @@ public class GiantsSword implements ItemDefinition {
 
     private static final ItemAbility ABILITY = new ItemAbility(
             "Giant's Slam", ItemAbility.AbilityType.RIGHT_CLICK,
-            List.of("Slam the ground, dealing <red>100,000 <gray>damage to nearby",
-                    "enemies and knocking them back."),
-            50, 0, 0, 3
+            List.of("Slam your sword into the ground dealing <red>100,000",
+                    "<gray>damage to nearby enemies."),
+            100, 0, 0, 30
     );
 
     @Override
@@ -43,11 +43,13 @@ public class GiantsSword implements ItemDefinition {
     @Override
     public void onRightClick(SkyblockPlayer player) {
         if (player.getInstance() == null) return;
-        player.playSound(Sound.sound(Key.key("entity.iron_golem.attack"), Sound.Source.PLAYER, 1f, 0.8f));
-        player.playSound(Sound.sound(Key.key("entity.generic.explode"), Sound.Source.PLAYER, 1f, 1.1f));
+
+        // Giant sword drop: heavy falling anvil slam (NOT the explosion used by Hyperion).
+        player.playSound(Sound.sound(Key.key("block.anvil.land"), Sound.Source.PLAYER, 1.0f, 0.75f));
+        player.playSound(Sound.sound(Key.key("block.anvil.place"), Sound.Source.PLAYER, 0.7f, 0.6f));
 
         int hit = 0;
-        for (Entity entity : player.getInstance().getNearbyEntities(player.getPosition(), 5.5)) {
+        for (Entity entity : player.getInstance().getNearbyEntities(player.getPosition(), 7.0)) {
             if (!(entity instanceof SkyblockMobEntity mob) || mob.isRemoved()) continue;
             double dx = mob.getPosition().x() - player.getPosition().x();
             double dz = mob.getPosition().z() - player.getPosition().z();

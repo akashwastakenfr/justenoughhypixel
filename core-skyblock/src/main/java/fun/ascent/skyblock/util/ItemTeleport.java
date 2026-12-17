@@ -17,15 +17,19 @@ public final class ItemTeleport {
     private ItemTeleport() {}
 
     public static boolean teleport(SkyblockPlayer player, int distance, boolean isEtherwarp) {
-        if (isEtherwarp) return etherwarpTeleport(player, distance);
-        return normalTeleport(player, distance);
+        return teleport(player, distance, isEtherwarp, true);
+    }
+
+    public static boolean teleport(SkyblockPlayer player, int distance, boolean isEtherwarp, boolean playSound) {
+        if (isEtherwarp) return etherwarpTeleport(player, distance, playSound);
+        return normalTeleport(player, distance, playSound);
     }
 
     public static boolean teleport(SkyblockPlayer player, int distance) {
-        return teleport(player, distance, false);
+        return teleport(player, distance, false, true);
     }
 
-    private static boolean normalTeleport(SkyblockPlayer player, int distance) {
+    private static boolean normalTeleport(SkyblockPlayer player, int distance, boolean playSound) {
         Pos pos = player.getPosition();
         Pos eye = pos.add(0, EYE_HEIGHT, 0);
         double yawRad = Math.toRadians(pos.yaw());
@@ -72,11 +76,13 @@ public final class ItemTeleport {
 
         player.teleport(destination);
         player.setVelocity(Vec.ZERO);
-        player.playSound(Sound.sound(Key.key("entity.enderman.teleport"), Sound.Source.PLAYER, 1f, 1f));
+        if (playSound) {
+            player.playSound(Sound.sound(Key.key("entity.enderman.teleport"), Sound.Source.PLAYER, 1f, 1f));
+        }
         return true;
     }
 
-    private static boolean etherwarpTeleport(SkyblockPlayer player, int distance) {
+    private static boolean etherwarpTeleport(SkyblockPlayer player, int distance, boolean playSound) {
         Pos pos = player.getPosition();
         Pos eye = pos.add(0, EYE_HEIGHT, 0);
         double yawRad = Math.toRadians(pos.yaw());
@@ -121,7 +127,9 @@ public final class ItemTeleport {
 
         player.teleport(destination);
         player.setVelocity(Vec.ZERO);
-        player.playSound(Sound.sound(Key.key("entity.enderman.teleport"), Sound.Source.PLAYER, 1f, 0.8f));
+        if (playSound) {
+            player.playSound(Sound.sound(Key.key("entity.enderman.teleport"), Sound.Source.PLAYER, 1f, 0.8f));
+        }
         return true;
     }
 

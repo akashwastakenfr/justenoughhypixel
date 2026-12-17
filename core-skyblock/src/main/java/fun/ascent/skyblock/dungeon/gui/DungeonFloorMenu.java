@@ -1,6 +1,5 @@
-package fun.ascent.skyblock.dungeon_hub.gui;
+package fun.ascent.skyblock.dungeon.gui;
 
-import fun.ascent.common.StringUtility;
 import fun.ascent.common.item.ItemStackCreator;
 import fun.ascent.common.redis.RedisManager;
 import fun.ascent.common.util.ProxyTransfer;
@@ -25,6 +24,7 @@ import static fun.ascent.common.StringUtility.text;
 
 /**
  * Mort's Catacombs floor selection menu (Normal + Master Mode).
+ * Shared between the Dungeon Hub and the Catacombs Entrance in the Hub.
  */
 public final class DungeonFloorMenu {
 
@@ -86,12 +86,10 @@ public final class DungeonFloorMenu {
                 "<gray>and better rewards."
         ).build());
 
-        // Normal floors: E + F1..F7 in row 2 (slots 10..17? use 9..17 with E at 10)
         addFloor(inv, slotToFloor, 10, "E");
         for (int i = 1; i <= 7; i++) {
             addFloor(inv, slotToFloor, 10 + i, "F" + i);
         }
-        // Master floors: M1..M7 in row 4 slots 28..34? use 29..35
         for (int i = 1; i <= 7; i++) {
             addFloor(inv, slotToFloor, 28 + i, "M" + i);
         }

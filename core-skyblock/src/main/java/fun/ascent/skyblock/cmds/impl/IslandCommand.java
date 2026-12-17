@@ -24,7 +24,7 @@ public class IslandCommand extends Command {
 
             String serverType = System.getenv().getOrDefault("ASCENT_SERVER_TYPE", "HUB");
             if (serverType.equalsIgnoreCase("HUB")) {
-                String targetServer = ServerLookup.findAnyByPrefix("island");
+                String targetServer = fun.ascent.common.redis.ServerNames.island();
                 if (targetServer == null) {
                     player.sendMessage("§cIsland server is currently offline!");
                     return;

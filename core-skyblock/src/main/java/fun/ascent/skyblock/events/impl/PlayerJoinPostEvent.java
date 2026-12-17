@@ -37,9 +37,13 @@ public class PlayerJoinPostEvent extends SEvent<PlayerSpawnEvent> {
     @Override
     public void onEvent(PlayerSpawnEvent e) {
         e.getPlayer().setGameMode(GameMode.SURVIVAL);
+        if (e.getPlayer() instanceof SkyblockPlayer effectPlayer) {
+            effectPlayer.restorePersistedEffects();
+            fun.ascent.skyblock.cmds.impl.SkinCommand.applySavedSkin(effectPlayer);
+        }
         if(e.isFirstSpawn()){
             e.getPlayer().setDisplayName(UserManager.getDisplayName(e.getPlayer().getUuid()));
-            e.getPlayer().sendMessage(text(miniMessage().deserialize("<yellow>Welcome to <green>Ascent SkyBlock</green><yellow>!</yellow>")));
+            e.getPlayer().sendMessage(text(miniMessage().deserialize("<yellow>Welcome to <green>Hypixel SkyBlock</green><yellow>!</yellow>")));
             e.getPlayer().sendMessage(Component.empty());
             
             if (e.getPlayer() instanceof SkyblockPlayer player) {
@@ -63,7 +67,7 @@ public class PlayerJoinPostEvent extends SEvent<PlayerSpawnEvent> {
                     Boolean isFirstTime = player.getTag(SkyblockPlayer.FIRST_TIME_JOIN_TAG);
                     if (isFirstTime != null && isFirstTime) {
                         if (serverType.equalsIgnoreCase("HUB")) {
-                            String targetServer = ServerLookup.findAnyByPrefix("island");
+                            String targetServer = fun.ascent.common.redis.ServerNames.island();
                             if (targetServer != null) {
                                 if (player.getActiveProfile() != null) {
                                     ProfileManager.saveProfile(player.getActiveProfile().profileID);
@@ -79,7 +83,7 @@ public class PlayerJoinPostEvent extends SEvent<PlayerSpawnEvent> {
                         }
                     } else {
                         if (serverType.equalsIgnoreCase("ISLAND")) {
-                            String targetServer = ServerLookup.findAnyByPrefix("skyblock");
+                            String targetServer = fun.ascent.common.redis.ServerNames.hub();
                             if (targetServer != null) {
                                 if (player.getActiveProfile() != null) {
                                     ProfileManager.saveProfile(player.getActiveProfile().profileID);

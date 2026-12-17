@@ -59,6 +59,11 @@ public class GodPotion implements ItemDefinition {
         return map;
     }
 
+    /** Shared stat bonuses used when restoring an active God Potion after a server transfer. */
+    public static Map<Stats, Double> getBonuses() {
+        return BONUSES;
+    }
+
     @Override
     public String getItemId() {
         return "GOD_POTION";
@@ -81,15 +86,19 @@ public class GodPotion implements ItemDefinition {
 
     @Override
     public void onRightClick(SkyblockPlayer player) {
-        if (player.getActiveProfileData() == null) return;
         ItemStack held = player.getItemInMainHand();
         if (held.isAir()) return;
+        String id = fun.ascent.skyblock.item.ItemNBT.getItemId(held);
+        if (id != null && !id.equals("GOD_POTION") && !id.equals("GOD_POTION_2")) return;
 
         player.setItemInHand(PlayerHand.MAIN, held.withAmount(amount -> amount - 1));
         player.applyEffect("god_potion", BONUSES, 24 * 60 * 60);
-        player.addHealth(player.maxStat(Stats.HEALTH));
-        player.addMana(player.maxStat(Stats.INTELLIGENCE));
+        if (player.getActiveProfileData() != null) {
+            player.addHealth(player.maxStat(Stats.HEALTH));
+            player.addMana(player.maxStat(Stats.INTELLIGENCE));
+        }
         player.sendMessage(text("<light_purple>God Potion <gray>effects applied for <green>24 hours<gray>!"));
+        player.sendMessage(text("<gray>Use <yellow>/effects <gray>to view all active effects."));
         player.playSound(Sound.sound(Key.key("entity.player.burp"), Sound.Source.PLAYER, 1f, 1f));
         player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.PLAYER, 1f, 1.4f));
     }

@@ -23,7 +23,9 @@ public class WarpCommand extends Command {
     static {
         WARPS.put("hub", new WarpDestination("SkyBlock Hub", "skyblock", "HUB"));
         WARPS.put("island", new WarpDestination("Your Island", "island", "ISLAND"));
+        WARPS.put("is", new WarpDestination("Your Island", "island", "ISLAND"));
         WARPS.put("dungeon_hub", new WarpDestination("Dungeon Hub", "dungeon-hub", "DUNGEON_HUB"));
+        WARPS.put("dh", new WarpDestination("Dungeon Hub", "dungeon-hub", "DUNGEON_HUB"));
     }
 
     public WarpCommand() {
@@ -54,7 +56,12 @@ public class WarpCommand extends Command {
                 return;
             }
 
-            String targetServer = ServerLookup.findAnyByPrefix(dest.serverPrefix);
+            String targetServer = switch (dest.serverType().toUpperCase()) {
+                case "HUB" -> fun.ascent.common.redis.ServerNames.hub();
+                case "ISLAND" -> fun.ascent.common.redis.ServerNames.island();
+                case "DUNGEON_HUB" -> fun.ascent.common.redis.ServerNames.dungeonHub();
+                default -> ServerLookup.findAnyByPrefix(dest.serverPrefix());
+            };
             if (targetServer == null) {
                 player.sendMessage(text("<red>" + dest.displayName + " is currently offline!"));
                 return;

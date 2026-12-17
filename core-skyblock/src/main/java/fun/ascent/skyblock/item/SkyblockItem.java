@@ -1,5 +1,7 @@
 package fun.ascent.skyblock.item;
 
+import fun.ascent.skyblock.enchantment.EnchantmentNBT;
+import fun.ascent.skyblock.enchantment.EnchantmentRegistry;
 import fun.ascent.skyblock.item.gemstone.GemstoneSlot;
 import fun.ascent.skyblock.item.reforge.RarityStat;
 import fun.ascent.skyblock.item.reforge.Reforge;
@@ -201,7 +203,27 @@ public class SkyblockItem {
         UUID uuid = ItemNBT.getUuid(itemStack);
         if (uuid != null) builder.uuid(uuid);
 
+        // Keep enchantments stored in the item's custom NBT when rebuilding the stack.
+        builder.clearEnchantments();
+        for (Map.Entry<String, Integer> entry : EnchantmentNBT.getEnchantments(itemStack).entrySet()) {
+            EnchantmentRegistry registry = EnchantmentRegistry.fromKey(entry.getKey());
+            builder.enchantment(registry != null ? registry.getDisplayName() : entry.getKey(), entry.getValue());
+        }
+
         return builder.build();
+    }
+
+    /**
+     * Rebuilds a stored item stack from its item_id tag so lore/tooltips always
+     * reflect the latest item definitions (abilities, descriptions, stats).
+     */
+    public static ItemStack refreshStoredStack(ItemStack stack) {
+        if (stack == null || stack.isAir()) return stack;
+        String id = ItemNBT.getItemId(stack);
+        if (id == null) return stack;
+        SkyblockItem rebuilt = fromStack(stack);
+        if (rebuilt == null) return stack;
+        return rebuilt.buildItemStack().withAmount(stack.amount());
     }
 
     public SkyblockItemData convertToItemData() {

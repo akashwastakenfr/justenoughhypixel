@@ -51,7 +51,7 @@ public class ServerInfoCache {
      */
     public static int getTotalSkyBlockPlayers() {
         return cachedServers.stream()
-                .filter(s -> s.serverName().startsWith("skyblock"))
+                .filter(s -> s.serverName().startsWith("hub-") || s.serverName().startsWith("skyblock"))
                 .mapToInt(ServerPing::onlinePlayers)
                 .sum();
     }

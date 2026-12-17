@@ -11,7 +11,7 @@ public enum GameType {
     SKYBLOCK("SkyBlock",
             ItemStackCreator.getStackHead("686718d85e25b006f2c8f160f619b23c8fd6ae75ddf1c06308ec0f539d931703"),
             Category.PERSISTENT_GAME,
-            "skyblock",
+            "hub-",
             "<gray>SkyBlock has finally arrived on",
             "<gray>Hypixel! Play with friends (or solo!),",
             "<gray>build your private islands and",

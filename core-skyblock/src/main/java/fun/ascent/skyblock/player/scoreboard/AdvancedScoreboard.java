@@ -114,7 +114,8 @@ public class AdvancedScoreboard {
         private final DateTimeFormatter formatter = DateTimeFormatter.ofPattern("MM/dd/yy");
         @Override
         public List<String> render(SkyblockPlayer player) {
-            return List.of("<gray>" + LocalDate.now().format(formatter) + " <dark_gray>megaC1R</dark_gray>", "");
+            String serverName = System.getenv().getOrDefault("ASCENT_SERVER_NAME", "hub-1");
+            return List.of("<gray>" + LocalDate.now().format(formatter) + " <dark_gray>" + serverName, "");
         }
     }
 
@@ -248,7 +249,7 @@ public class AdvancedScoreboard {
     public static class FooterBlock implements ScoreboardBlock {
         @Override
         public List<String> render(SkyblockPlayer player) {
-            return List.of("<yellow>ascent.eu</yellow>");
+            return List.of("<yellow>mc.hypixel.net</yellow>");
         }
     }
 }

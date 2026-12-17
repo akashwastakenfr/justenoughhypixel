@@ -83,8 +83,11 @@ start_role() {
     local name="$1" role="$2" type="$3" port="$4" heap="$5"
     local broadcast_name="$name"
     case "$name" in
-        dungeon-hub) broadcast_name="dungeon-hub-1" ;;
-        dungeon) broadcast_name="dungeon-1" ;;
+        lobby) broadcast_name="lobby-1" ;;
+        skyblock) broadcast_name="hub-1" ;;
+        island) broadcast_name="sbi-1" ;;
+        dungeon-hub) broadcast_name="dh-1" ;;
+        dungeon) broadcast_name="dg-1" ;;
     esac
     if pid_alive "$name"; then
         echo "  $name already running (pid $(pid_of "$name"))"

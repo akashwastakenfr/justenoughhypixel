@@ -6,9 +6,13 @@ import fun.ascent.skyblock.item.SkyblockItem;
 import fun.ascent.skyblock.item.items.ItemDefinition;
 import fun.ascent.skyblock.player.SkyblockPlayer;
 import fun.ascent.skyblock.util.ItemTeleport;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
+import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.entity.damage.DamageType;
+import net.minestom.server.timer.TaskSchedule;
 
 import java.util.List;
 
@@ -45,14 +49,18 @@ public class Hyperion implements ItemDefinition {
 
     @Override
     public void onRightClick(SkyblockPlayer player) {
-        player.playSound(net.kyori.adventure.sound.Sound.sound(
-                net.kyori.adventure.key.Key.key("entity.wither.spawn"),
-                net.kyori.adventure.sound.Sound.Source.PLAYER, 1f, 1f));
-        ItemTeleport.teleport(player, 10, false);
+        // Wither Impact: explosion + Wither Shield (zombie villager cure) sounds, exactly like Hypixel.
+        player.playSound(Sound.sound(Key.key("entity.generic.explode"), Sound.Source.PLAYER, 1.2f, 1.0f));
+        ItemTeleport.teleport(player, 10, false, false);
         if (player.getInstance() == null) return;
-        player.playSound(net.kyori.adventure.sound.Sound.sound(
-                net.kyori.adventure.key.Key.key("entity.generic.explode"),
-                net.kyori.adventure.sound.Sound.Source.PLAYER, 1f, 1f));
+
+        // Wither Shield heal sound plays right after the blast.
+        MinecraftServer.getSchedulerManager().buildTask(() -> {
+            if (!player.isOnline()) return;
+            player.playSound(Sound.sound(Key.key("entity.zombie_villager.cured"), Sound.Source.PLAYER, 1.0f, 1.2f));
+            player.playSound(Sound.sound(Key.key("entity.wither.spawn"), Sound.Source.PLAYER, 0.35f, 1.4f));
+        }).delay(TaskSchedule.tick(2)).schedule();
+
         for (Entity entity : player.getInstance().getNearbyEntities(player.getPosition(), 6)) {
             if (entity instanceof SkyblockMobEntity mob && !mob.isRemoved()) {
                 mob.damage(new Damage(DamageType.MAGIC, player, player, player.getPosition(), 10000f));

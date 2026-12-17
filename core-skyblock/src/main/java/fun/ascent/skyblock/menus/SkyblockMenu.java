@@ -151,6 +151,7 @@ public class SkyblockMenu extends InventoryGUI implements RefreshingGUI {
         set(new GUIClickableItem(29) {
             @Override
             public void run(InventoryPreClickEvent e, Player player) {
+                BagsMenu.open((SkyblockPlayer) player);
             }
 
             @Override
@@ -175,6 +176,7 @@ public class SkyblockMenu extends InventoryGUI implements RefreshingGUI {
         set(new GUIClickableItem(30) {
             @Override
             public void run(InventoryPreClickEvent e, Player player) {
+                PetsMenu.open((SkyblockPlayer) player);
             }
 
             @Override
@@ -248,6 +250,7 @@ public class SkyblockMenu extends InventoryGUI implements RefreshingGUI {
         set(new GUIClickableItem(25) {
             @Override
             public void run(InventoryPreClickEvent e, Player player) {
+                StorageMenu.open((SkyblockPlayer) player);
             }
 
             @Override
@@ -306,6 +309,7 @@ public class SkyblockMenu extends InventoryGUI implements RefreshingGUI {
         set(new GUIClickableItem(24) {
             @Override
             public void run(InventoryPreClickEvent e, Player player) {
+                CalendarMenu.open((SkyblockPlayer) player);
             }
 
             @Override
@@ -428,6 +432,7 @@ public class SkyblockMenu extends InventoryGUI implements RefreshingGUI {
         set(new GUIClickableItem(47) {
             @Override
             public void run(InventoryPreClickEvent e, Player player) {
+                FastTravelMenu.open((SkyblockPlayer) player);
             }
 
             @Override

@@ -1,7 +1,10 @@
 package fun.ascent.skyblock.dungeon;
 
+import fun.ascent.common.npc.AscentNpc;
 import fun.ascent.skyblock.dungeon.generation.*;
 import fun.ascent.common.StringUtility;
+import fun.ascent.skyblock.dungeon.npc.DungeonMortStartNPC;
+import fun.ascent.skyblock.npc.SkyblockNPCManager;
 import fun.ascent.skyblock.dungeon.template.RoomTemplate;
 import fun.ascent.skyblock.dungeon.template.RoomTemplateLoader;
 import fun.ascent.skyblock.entity.mob.MobCategory;
@@ -64,11 +67,19 @@ public class DungeonInstance {
 
     private long startedAt = 0;
     private boolean started = false;
+    private boolean runStarted = false;
+    private boolean startScheduled = false;
     private boolean completed = false;
     private boolean destroyed = false;
+    private final List<int[]> lockedDoorBlocks = new ArrayList<>();
+    private final Set<UUID> readyPlayers = ConcurrentHashMap.newKeySet();
+    private Task startTask;
+    private String mortNpcId;
     private int totalNormals = 0;
     private int killedNormals = 0;
     private int spawnedBosses = 0;
+    private int entranceWave = 0;
+    private int entranceWaveAlive = 0;
 
     private PendingSpawn bossSpawn;
     private DungeonMob bossMob;
@@ -99,6 +110,7 @@ public class DungeonInstance {
         LightingChunk.relight(instance, instance.getChunks());
 
         collectSpawnPoints(grid, gridSize);
+        placeStartMort();
 
         long elapsed = System.nanoTime() - start;
         System.out.printf("[Dungeon] Built world for %s in %.2fms%n", floor.shortName(), elapsed / 1_000_000.0);
@@ -436,20 +448,20 @@ public class DungeonInstance {
                     boolean thisHasMarker = isMarkerRequired(thisMarker) || isMarkerOptional(thisMarker);
                     boolean otherHasMarker = isMarkerRequired(otherMarker) || isMarkerOptional(otherMarker);
 
-                    if (thisHasMarker && otherHasMarker) {
-                        carveDoor(gx, gy, dir);
+                    // Always carve a doorway for every connected pair; some custom room
+                    // templates don't carry door markers, which previously left solid walls.
+                    carveDoor(gx, gy, dir);
 
-                        Room neighbor = grid[ngx][ngy];
-                        DoorType doorType = classifyDoor(room, neighbor);
-                        pasteDoorSchematic(templates, random, gx, gy, dir, doorType);
+                    Room neighbor = grid[ngx][ngy];
+                    DoorType doorType = classifyDoor(room, neighbor);
+                    pasteDoorSchematic(templates, random, gx, gy, dir, doorType);
 
-                        if (doorType == DoorType.WITHER && shouldPlaceWitherBlock(room, neighbor)) {
-                            placeDoorBlock(gx, gy, dir, Block.COAL_BLOCK);
-                        } else if (doorType == DoorType.BLOOD) {
-                            placeDoorBlock(gx, gy, dir, Block.RED_CONCRETE);
-                        } else if (doorType == DoorType.STARTER) {
-                            placeDoorBlock(gx, gy, dir, Block.CHISELED_STONE_BRICKS);
-                        }
+                    if (doorType == DoorType.WITHER && shouldPlaceWitherBlock(room, neighbor)) {
+                        placeDoorBlock(gx, gy, dir, Block.COAL_BLOCK);
+                    } else if (doorType == DoorType.BLOOD) {
+                        placeDoorBlock(gx, gy, dir, Block.RED_CONCRETE);
+                    } else if (doorType == DoorType.STARTER) {
+                        placeDoorBlock(gx, gy, dir, Block.CHISELED_STONE_BRICKS);
                     }
 
                     clearMarker(markerPos[dir][0], markerPos[dir][1]);
@@ -628,8 +640,10 @@ public class DungeonInstance {
 
         for (int dx = -1; dx <= 1; dx++)
             for (int y = DOOR_CARVE_Y; y < DOOR_CARVE_Y + DOOR_HEIGHT; y++)
-                for (int dz = -1; dz <= 1; dz++)
+                for (int dz = -1; dz <= 1; dz++) {
                     instance.setBlock(centerX + dx, y, centerZ + dz, block);
+                    lockedDoorBlocks.add(new int[]{centerX + dx, y, centerZ + dz});
+                }
     }
 
     private long pairKey(int x1, int y1, int x2, int y2, int gridSize) {
@@ -770,12 +784,96 @@ public class DungeonInstance {
 
     public void addMember(SkyblockPlayer player) {
         members.put(player.getUuid(), player);
-        started = true;
-        if (startedAt == 0) {
-            startedAt = System.currentTimeMillis();
-            System.out.printf("[Dungeon] Run started for %s (%s) with %s%n",
-                    floor.shortName(), id, player.getUsername());
+        if (!runStarted) {
+            readyPlayers.remove(player.getUuid());
         }
+    }
+
+    public void removeMember(SkyblockPlayer player) {
+        members.remove(player.getUuid());
+        readyPlayers.remove(player.getUuid());
+        if (bossBar != null) player.hideBossBar(bossBar);
+        checkAllReady();
+    }
+
+    public boolean isRunStarted() { return runStarted; }
+    public boolean isReady(UUID uuid) { return readyPlayers.contains(uuid); }
+    public String bossDisplayName() { return DungeonBalance.bossName(floor); }
+    public int totalNormalMobs() { return totalNormals; }
+
+    /** Toggles a party member's ready state and starts the run when everyone is ready. */
+    public boolean toggleReady(SkyblockPlayer player) {
+        if (runStarted || completed || destroyed) return false;
+        if (readyPlayers.contains(player.getUuid())) {
+            readyPlayers.remove(player.getUuid());
+        } else {
+            readyPlayers.add(player.getUuid());
+        }
+        checkAllReady();
+        return readyPlayers.contains(player.getUuid());
+    }
+
+    public boolean allMembersReady() {
+        boolean any = false;
+        for (SkyblockPlayer p : members.values()) {
+            if (!p.isOnline() || p.getInstance() != instance) continue;
+            any = true;
+            if (!readyPlayers.contains(p.getUuid())) return false;
+        }
+        return any;
+    }
+
+    private void checkAllReady() {
+        if (runStarted || completed || destroyed) return;
+        boolean all = allMembersReady();
+        if (all && !startScheduled) {
+            startScheduled = true;
+            for (SkyblockPlayer p : members.values()) {
+                if (p.isOnline()) {
+                    p.sendMessage(text("<green>All players are ready! <gray>Starting dungeon..."));
+                    p.playSound(Sound.sound(Key.key("block.note_block.pling"), Sound.Source.PLAYER, 1f, 1f));
+                }
+            }
+            startTask = MinecraftServer.getSchedulerManager()
+                    .buildTask(this::startRun)
+                    .delay(TaskSchedule.tick(20))
+                    .schedule();
+        } else if (!all && startScheduled) {
+            startScheduled = false;
+            if (startTask != null) {
+                startTask.cancel();
+                startTask = null;
+            }
+        }
+    }
+
+    /** Opens the locked dungeon doors and begins the run. */
+    public void startRun() {
+        if (runStarted || completed || destroyed) return;
+        if (!allMembersReady()) {
+            startScheduled = false;
+            return;
+        }
+        runStarted = true;
+        startScheduled = false;
+        started = true;
+        startedAt = System.currentTimeMillis();
+        openDoors();
+
+        for (SkyblockPlayer p : members.values()) {
+            if (!p.isOnline()) continue;
+            if (p.getOpenInventory() != null) p.closeInventory();
+            p.showTitle(Title.title(
+                    text("<green><bold>DUNGEON STARTED!"),
+                    text("<gray>" + DungeonFloors.displayName(floor.shortName()) + " <dark_gray>- <red>" + DungeonBalance.bossName(floor)),
+                    Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(2), Duration.ofMillis(400))));
+            p.sendMessage(text("<green>The dungeon has started! <gray>Clear rooms and find the <red>Blood Room<gray>."));
+            p.playSound(Sound.sound(Key.key("block.end_portal.spawn"), Sound.Source.PLAYER, 0.8f, 0.8f));
+            if (bossBar != null && bossMob != null && !bossMob.isDead()) p.showBossBar(bossBar);
+        }
+        System.out.printf("[Dungeon] Run started for %s (%s) with %d players%n",
+                floor.shortName(), id, members.size());
+
         if (runTask == null) {
             runTask = MinecraftServer.getSchedulerManager()
                     .buildTask(this::tickRun)
@@ -784,34 +882,78 @@ public class DungeonInstance {
         }
     }
 
-    public void removeMember(SkyblockPlayer player) {
-        members.remove(player.getUuid());
-        if (bossBar != null) player.hideBossBar(bossBar);
+    private void openDoors() {
+        for (int[] pos : lockedDoorBlocks) {
+            instance.setBlock(pos[0], pos[1], pos[2], Block.AIR);
+        }
+        lockedDoorBlocks.clear();
+    }
+
+    private void placeStartMort() {
+        Room spawn = generator.spawnRoom();
+        double targetX = GRID_ORIGIN_X + 15.5;
+        double targetZ = GRID_ORIGIN_Z + 15.5;
+        if (spawn != null) {
+            GridPoint pos = spawn.position();
+            double centerX = GRID_ORIGIN_X + pos.x() * CELL_STRIDE + ROOM_SIZE / 2.0;
+            double centerZ = GRID_ORIGIN_Z + pos.y() * CELL_STRIDE + ROOM_SIZE / 2.0;
+            double dx = 0, dz = 0;
+            for (Room connected : spawn.connections()) {
+                dx += connected.position().x() - pos.x();
+                dz += connected.position().y() - pos.y();
+            }
+            double len = Math.sqrt(dx * dx + dz * dz);
+            if (len > 0.001) {
+                targetX = centerX + (dx / len) * 7.0;
+                targetZ = centerZ + (dz / len) * 7.0;
+            } else {
+                targetX = centerX;
+                targetZ = centerZ;
+            }
+        }
+        Pos mortPos = findFloorSpot(targetX, targetZ);
+        if (mortPos == null) {
+            Pos sp = spawnPosition();
+            mortPos = new Pos(sp.x(), sp.y(), sp.z());
+        }
+        DungeonMortStartNPC definition = new DungeonMortStartNPC(instance, mortPos, this);
+        mortNpcId = definition.id();
+        MinecraftServer.getSchedulerManager().buildTask(() -> {
+            if (destroyed) return;
+            SkyblockNPCManager.registerNPC(new AscentNpc(definition));
+        }).delay(TaskSchedule.tick(2)).schedule();
     }
 
     public void sendWelcome(SkyblockPlayer player) {
         if (completed || destroyed) return;
         String floorName = DungeonFloors.displayName(floor.shortName());
         Component title = text("<red><bold>" + floorName);
-        Component subtitle = text("<gray>" + (totalNormals + 1) + " mobs <dark_gray>| <gray>Boss: <red>"
-                + DungeonBalance.bossName(floor));
+        Component subtitle = runStarted
+                ? text("<gray>Dungeon in progress <dark_gray>| <gray>Boss: <red>" + DungeonBalance.bossName(floor))
+                : text("<gray>Right-click <gold>Mort <gray>to ready up!");
         player.showTitle(Title.title(title, subtitle,
                 Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(2), Duration.ofMillis(500))));
         player.sendMessage(text("<dark_gray>──────────────────────────────"));
         player.sendMessage(text(" <red><bold>THE CATACOMBS"));
         player.sendMessage(text(" <gray>Floor: <white>" + floorName));
         player.sendMessage(text(" <gray>Boss: <red>" + DungeonBalance.bossName(floor)));
-        player.sendMessage(text(" <gray>Clear rooms and find the <red>Blood Room<gray>."));
+        if (runStarted) {
+            player.sendMessage(text(" <gray>Clear rooms and find the <red>Blood Room<gray>."));
+        } else {
+            player.sendMessage(text(" <gray>Right-click <gold>Mort <gray>in the starting room"));
+            player.sendMessage(text(" <gray>and click <green>Ready Up <gray>to begin."));
+        }
         player.sendMessage(text(" <gray>Use <yellow>/dungeon leave <gray>to abandon the run."));
         player.sendMessage(text("<dark_gray>──────────────────────────────"));
         player.playSound(Sound.sound(Key.key("block.end_portal.spawn"), Sound.Source.PLAYER, 0.8f, 1.2f));
+        fun.ascent.skyblock.dungeon.gui.DungeonReadyMenu.giveDungeonOrbIfMissing(player);
         if (bossBar != null && bossMob != null && !bossMob.isDead()) {
             player.showBossBar(bossBar);
         }
     }
 
     private void tickRun() {
-        if (completed || destroyed) return;
+        if (completed || destroyed || !runStarted) return;
         List<SkyblockPlayer> online = new ArrayList<>();
         for (SkyblockPlayer p : members.values()) {
             if (p.isOnline()) online.add(p);
@@ -838,12 +980,13 @@ public class DungeonInstance {
         }
 
         if (bossBar != null && bossMob != null && !bossMob.isDead()) {
+            boolean shielded = bossMob.isShielded();
             float max = Math.max(1f, bossMob.baseStat(Stats.HEALTH));
-            float progress = Math.max(0f, Math.min(1f, bossMob.getHealth() / max));
+            float progress = shielded ? 1f : Math.max(0f, Math.min(1f, bossMob.getHealth() / max));
             bossBar.progress(progress);
             String masterPrefix = floor.isMasterMode() ? "<dark_purple>Master Mode <dark_gray>| " : "";
-            bossBar.name(text(masterPrefix + "<red><bold>" + DungeonBalance.bossName(floor)
-                    + " <gray>- <white>" + Math.round(progress * 100f) + "%"));
+            String state = shielded ? " <gray>(Shielded)" : " <gray>- <white>" + Math.round(progress * 100f) + "%";
+            bossBar.name(text(masterPrefix + "<red><bold>" + DungeonBalance.bossName(floor) + state));
         }
     }
 
@@ -901,12 +1044,19 @@ public class DungeonInstance {
                 this::handleBossKilled
         );
         bossMob = boss;
+        if (floor == DungeonFloor.ENTRANCE) {
+            // The Watcher encounter: summons three waves of undead before he can be damaged.
+            boss.setShielded(true);
+            entranceWave = 0;
+            entranceWaveAlive = 0;
+        }
         boss.setInstance(instance, bossSpawn.pos);
         spawnedMobs.add(boss);
 
         String masterPrefix = floor.isMasterMode() ? "<dark_purple>Master Mode <dark_gray>| " : "";
         bossBar = BossBar.bossBar(
-                text(masterPrefix + "<red><bold>" + bossName + " <gray>- <white>0%"),
+                text(masterPrefix + "<red><bold>" + bossName
+                        + (boss.isShielded() ? " <gray>(Shielded)" : " <gray>- <white>0%")),
                 1f, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
 
         for (SkyblockPlayer p : members.values()) {
@@ -918,7 +1068,71 @@ public class DungeonInstance {
                     Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(2), Duration.ofMillis(400))));
             p.playSound(Sound.sound(Key.key("entity.wither.spawn"), Sound.Source.PLAYER, 0.8f, 1f));
         }
+        if (floor == DungeonFloor.ENTRANCE) {
+            spawnEntranceWave();
+        }
         System.out.printf("[Dungeon] Spawned boss %s for %s (%s)%n", bossName, floor.shortName(), id);
+    }
+
+    private void spawnEntranceWave() {
+        if (bossSpawn == null) return;
+        entranceWave++;
+        int count = 3 + entranceWave;
+        entranceWaveAlive = 0;
+        Pos base = bossSpawn.pos();
+        for (int i = 0; i < count; i++) {
+            double angle = (Math.PI * 2 * i) / count;
+            Pos spot = findFloorSpot(base.x() + Math.cos(angle) * 5.0, base.z() + Math.sin(angle) * 5.0);
+            if (spot == null) spot = base;
+            EntityType type = i % 2 == 0 ? EntityType.ZOMBIE : EntityType.SKELETON;
+            DungeonMob undead = new DungeonMob(
+                    type, "Watcher Undead",
+                    DungeonBalance.mobLevel(floor, false),
+                    DungeonBalance.mobHealth(floor, false) * 0.35,
+                    DungeonBalance.mobDamage(floor, false) * 0.6,
+                    DungeonBalance.mobSpeed(floor),
+                    DungeonBalance.mobXp(floor, false) * 0.3,
+                    DungeonBalance.mobCoins(floor, false),
+                    1,
+                    MobCategory.UNDEAD,
+                    false,
+                    this::handleEntranceUndeadKilled
+            );
+            undead.setInstance(instance, spot);
+            spawnedMobs.add(undead);
+            entranceWaveAlive++;
+        }
+        for (SkyblockPlayer p : members.values()) {
+            if (!p.isOnline()) continue;
+            p.sendMessage(text("<red>The Watcher <gray>summons undead! <white>(Wave " + entranceWave + "/3)"));
+            p.sendActionBar(text("<gray>Watcher Undead remaining: <red>" + entranceWaveAlive));
+        }
+    }
+
+    private void handleEntranceUndeadKilled() {
+        entranceWaveAlive--;
+        for (SkyblockPlayer p : members.values()) {
+            if (p.isOnline() && entranceWaveAlive > 0) {
+                p.sendActionBar(text("<gray>Watcher Undead remaining: <red>" + entranceWaveAlive));
+            }
+        }
+        if (entranceWaveAlive > 0) return;
+        if (entranceWave < 3) {
+            spawnEntranceWave();
+            return;
+        }
+        if (bossMob != null && !bossMob.isDead()) {
+            bossMob.setShielded(false);
+            for (SkyblockPlayer p : members.values()) {
+                if (!p.isOnline()) continue;
+                p.sendMessage(text("<red>The Watcher <gray>is now vulnerable! Defeat him!"));
+                p.showTitle(Title.title(
+                        text("<red><bold>The Watcher is vulnerable!"),
+                        text("<gray>Defeat him to clear the dungeon"),
+                        Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(2), Duration.ofMillis(400))));
+                p.playSound(Sound.sound(Key.key("entity.wither.spawn"), Sound.Source.PLAYER, 1f, 0.7f));
+            }
+        }
     }
 
     private void handleNormalKilled() {
@@ -951,6 +1165,10 @@ public class DungeonInstance {
     private void completeDungeon() {
         if (completed) return;
         completed = true;
+        if (startTask != null) {
+            startTask.cancel();
+            startTask = null;
+        }
         if (runTask != null) {
             runTask.cancel();
             runTask = null;
@@ -1024,9 +1242,19 @@ public class DungeonInstance {
 
     public void onDestroy() {
         destroyed = true;
+        if (startTask != null) {
+            startTask.cancel();
+            startTask = null;
+        }
         if (runTask != null) {
             runTask.cancel();
             runTask = null;
+        }
+        if (mortNpcId != null) {
+            try {
+                SkyblockNPCManager.removeNPCbyID(mortNpcId);
+            } catch (Exception ignored) {}
+            mortNpcId = null;
         }
         if (bossBar != null) {
             for (SkyblockPlayer p : members.values()) {

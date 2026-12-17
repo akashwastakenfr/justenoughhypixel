@@ -13,7 +13,7 @@ import static fun.ascent.common.StringUtility.text;
 
 public record SkyblockNPC(Instance instance) implements NpcDefinition {
 
-    private static final String TARGET_PREFIX = "skyblock";
+    private static final String TARGET_PREFIX = "hub-";
 
     @Override
     public String id() {
@@ -48,7 +48,7 @@ public record SkyblockNPC(Instance instance) implements NpcDefinition {
 
     @Override
     public void onInteract(Player player, AscentNpc npc) {
-        String serverName = ServerLookup.findAnyByPrefix(TARGET_PREFIX);
+        String serverName = fun.ascent.common.redis.ServerNames.hub();
         if (serverName == null) {
             player.sendMessage(text(text("<red>No SkyBlock server is currently online!")));
             return;

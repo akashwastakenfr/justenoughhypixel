@@ -103,6 +103,14 @@ public class CollectionOverviewMenu {
         event.setCancelled(true);
 
         int slot = event.getSlot();
+        if (slot == INFO_SLOT) {
+            player.sendMessage(text("<green>Collections <gray>- Keep collecting items to unlock rewards!"));
+            player.sendMessage(text("<gray>Open a category to view your progress and rewards."));
+            player.playSound(net.kyori.adventure.sound.Sound.sound(
+                    net.kyori.adventure.key.Key.key("ui.button.click"),
+                    net.kyori.adventure.sound.Sound.Source.PLAYER, 0.8f, 1.2f));
+            return;
+        }
         if (slot == CLOSE_SLOT) {
             player.closeInventory();
             return;

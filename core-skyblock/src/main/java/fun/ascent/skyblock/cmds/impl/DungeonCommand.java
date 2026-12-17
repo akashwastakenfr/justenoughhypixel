@@ -20,7 +20,13 @@ public class DungeonCommand extends Command {
 
         setDefaultExecutor((sender, _) -> {
             if (!(sender instanceof SkyblockPlayer player)) return;
-            executeDungeon(player, "F7");
+            String serverType = System.getenv().getOrDefault("ASCENT_SERVER_TYPE", "HUB");
+            if (serverType.equalsIgnoreCase("DUNGEON")) {
+                player.sendMessage(text("<yellow>Usage: <white>/dungeon <e|f1-f7|m1-m7> <gray>or <white>/dungeon leave"));
+                player.sendMessage(text("<gray>Floors: <yellow>E, F1-F7, M1-M7"));
+                return;
+            }
+            fun.ascent.skyblock.dungeon.gui.DungeonFloorMenu.open(player);
         });
 
         addSyntax((sender, context) -> {
@@ -39,7 +45,7 @@ public class DungeonCommand extends Command {
         String floor = DungeonFloors.normalize(floorInput);
         if (floor == null) {
             player.sendMessage(text("<red>Unknown floor: <white>" + floorInput));
-            player.sendMessage(text("<gray>Floors: <yellow>E, F1-F7, M1-M7 <gray>(or <yellow>/dungeon <floor><gray>, <yellow>/dungeon leave<gray>)"));
+            player.sendMessage(text("<gray>Floors: <yellow>E/F0, F1-F7, M1-M7 <gray>(<yellow>/dungeon <floor><gray>)"));
             return;
         }
 

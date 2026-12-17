@@ -69,10 +69,10 @@ function Test-LocalPort([string]$HostName, [int]$Port) {
 $roles = [ordered]@{
     "proxy"       = @{ Kind = "velocity"; Jar = "velocity.jar"; Xmx = "384M" }
     "lobby"       = @{ Kind = "role"; Role = "lobby"; Xmx = "320M"; Env = @{ ASCENT_SERVER_NAME = "lobby-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25567" } }
-    "hub"         = @{ Kind = "role"; Role = "hub"; Xmx = "640M"; Env = @{ ASCENT_SERVER_NAME = "skyblock-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25566"; ASCENT_SERVER_TYPE = "HUB" } }
-    "island"      = @{ Kind = "role"; Role = "island"; Xmx = "1280M"; Env = @{ ASCENT_SERVER_NAME = "island-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25568"; ASCENT_SERVER_TYPE = "ISLAND" } }
-    "dungeon-hub" = @{ Kind = "role"; Role = "dungeon-hub"; Xmx = "384M"; Env = @{ ASCENT_SERVER_NAME = "dungeon-hub-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25569"; ASCENT_SERVER_TYPE = "DUNGEON_HUB" } }
-    "dungeon"     = @{ Kind = "role"; Role = "dungeon"; Xmx = "512M"; Env = @{ ASCENT_SERVER_NAME = "dungeon-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25570"; ASCENT_SERVER_TYPE = "DUNGEON" } }
+    "hub"         = @{ Kind = "role"; Role = "hub"; Xmx = "640M"; Env = @{ ASCENT_SERVER_NAME = "hub-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25566"; ASCENT_SERVER_TYPE = "HUB" } }
+    "island"      = @{ Kind = "role"; Role = "island"; Xmx = "1280M"; Env = @{ ASCENT_SERVER_NAME = "sbi-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25568"; ASCENT_SERVER_TYPE = "ISLAND" } }
+    "dungeon-hub" = @{ Kind = "role"; Role = "dungeon-hub"; Xmx = "384M"; Env = @{ ASCENT_SERVER_NAME = "dh-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25569"; ASCENT_SERVER_TYPE = "DUNGEON_HUB" } }
+    "dungeon"     = @{ Kind = "role"; Role = "dungeon"; Xmx = "512M"; Env = @{ ASCENT_SERVER_NAME = "dg-1"; ASCENT_ADVERTISE_HOST = "127.0.0.1"; ASCENT_SERVER_PORT = "25570"; ASCENT_SERVER_TYPE = "DUNGEON" } }
 }
 
 if ($Only.Count -eq 0) {

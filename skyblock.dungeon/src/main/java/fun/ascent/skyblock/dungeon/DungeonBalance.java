@@ -77,32 +77,47 @@ final class DungeonBalance {
     }
 
     static MobTemplate[] mobTemplates(DungeonFloor floor) {
-        int idx = index(floor);
-        if (idx <= 1) {
-            return new MobTemplate[]{
-                    new MobTemplate(EntityType.ZOMBIE, "Crypt Ghoul", "UNDEAD"),
-                    new MobTemplate(EntityType.SKELETON, "Skeleton", "SKELETAL"),
-                    new MobTemplate(EntityType.ZOMBIE_VILLAGER, "Zombie Villager", "UNDEAD")
+        return switch (floor) {
+            case ENTRANCE -> new MobTemplate[]{
+                    new MobTemplate(EntityType.ZOMBIE, "Crypt Undead", "UNDEAD"),
+                    new MobTemplate(EntityType.SKELETON, "Undead Skeleton", "SKELETAL"),
+                    new MobTemplate(EntityType.SKELETON, "Scared Skeleton", "SKELETAL")
             };
-        }
-        if (idx <= 3) {
-            return new MobTemplate[]{
+            case FLOOR_1, MASTER_1 -> new MobTemplate[]{
+                    new MobTemplate(EntityType.ZOMBIE, "Zombie Grunt", "UNDEAD"),
+                    new MobTemplate(EntityType.SKELETON, "Skeleton Grunt", "SKELETAL"),
+                    new MobTemplate(EntityType.SKELETON, "Sniper", "SKELETAL")
+            };
+            case FLOOR_2, MASTER_2 -> new MobTemplate[]{
+                    new MobTemplate(EntityType.ZOMBIE, "Zombie Soldier", "UNDEAD"),
+                    new MobTemplate(EntityType.SKELETON, "Skeleton Soldier", "SKELETAL"),
+                    new MobTemplate(EntityType.SPIDER, "Cellar Spider", "UNDEAD")
+            };
+            case FLOOR_3, MASTER_3 -> new MobTemplate[]{
                     new MobTemplate(EntityType.ZOMBIE, "Zombie Soldier", "UNDEAD"),
                     new MobTemplate(EntityType.SKELETON, "Skeleton Master", "SKELETAL"),
-                    new MobTemplate(EntityType.DROWNED, "Drowned", "UNDEAD")
+                    new MobTemplate(EntityType.WITHER_SKELETON, "Crypt Dreadlord", "WITHER")
             };
-        }
-        if (idx <= 5) {
-            return new MobTemplate[]{
-                    new MobTemplate(EntityType.ZOMBIE, "Super Tank", "UNDEAD"),
-                    new MobTemplate(EntityType.SKELETON, "Skeleton Master", "SKELETAL"),
+            case FLOOR_4, MASTER_4 -> new MobTemplate[]{
+                    new MobTemplate(EntityType.STRAY, "Frozen Adventurer", "SKELETAL"),
+                    new MobTemplate(EntityType.ZOMBIE, "Super Tank Zombie", "UNDEAD"),
+                    new MobTemplate(EntityType.SKELETON, "Skeleton Master", "SKELETAL")
+            };
+            case FLOOR_5, MASTER_5 -> new MobTemplate[]{
+                    new MobTemplate(EntityType.ZOMBIE, "Super Tank Zombie", "UNDEAD"),
+                    new MobTemplate(EntityType.SKELETON, "Super Archer", "SKELETAL"),
+                    new MobTemplate(EntityType.SPIDER, "Fel", "UNDEAD")
+            };
+            case FLOOR_6, MASTER_6 -> new MobTemplate[]{
+                    new MobTemplate(EntityType.WITHER_SKELETON, "Skeletor", "WITHER"),
+                    new MobTemplate(EntityType.SKELETON, "Super Archer", "SKELETAL"),
                     new MobTemplate(EntityType.WITHER_SKELETON, "Withermancer", "WITHER")
             };
-        }
-        return new MobTemplate[]{
-                new MobTemplate(EntityType.WITHER_SKELETON, "Withermancer", "WITHER"),
-                new MobTemplate(EntityType.ZOMBIE, "Zombie Commander", "UNDEAD"),
-                new MobTemplate(EntityType.SKELETON, "Sniper", "SKELETAL")
+            case FLOOR_7, MASTER_7 -> new MobTemplate[]{
+                    new MobTemplate(EntityType.WITHER_SKELETON, "Withermancer", "WITHER"),
+                    new MobTemplate(EntityType.ZOMBIE, "Zombie Commander", "UNDEAD"),
+                    new MobTemplate(EntityType.SKELETON, "Skeleton Master", "SKELETAL")
+            };
         };
     }
 

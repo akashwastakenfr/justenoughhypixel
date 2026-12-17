@@ -55,8 +55,13 @@ public class SkillOverviewMenu {
         event.setCancelled(true);
 
         int slot = event.getSlot();
-        if (slot == CLOSE_SLOT || slot == BACK_SLOT) {
+        if (slot == CLOSE_SLOT) {
             player.closeInventory();
+            return;
+        }
+        if (slot == BACK_SLOT) {
+            player.closeInventory();
+            fun.ascent.skyblock.menus.SkyblockMenu.open(player);
             return;
         }
 

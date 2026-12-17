@@ -31,6 +31,11 @@ public class SkyblockDataHandler {
         initDefaults();
     }
 
+    private static ItemStack refresh(ItemStack item) {
+        if (item == null || item.isAir()) return ItemStack.AIR;
+        return fun.ascent.skyblock.item.SkyblockItem.refreshStoredStack(item);
+    }
+
     private void initDefaults() {
         for (Data data : Data.values()) {
             datapoints.put(data.getKey(), data.getDefaultDatapoint().deepClone());
@@ -188,7 +193,11 @@ public class SkyblockDataHandler {
             (player, dp) -> {
                 List<ItemStack> items = (List<ItemStack>) dp.getValue();
                 for (int i = 0; i < items.size(); i++) {
-                    player.getInventory().setItemStack(i, items.get(i));
+                    ItemStack item = items.get(i);
+                    if (item != null && !item.isAir()) {
+                        item = fun.ascent.skyblock.item.SkyblockItem.refreshStoredStack(item);
+                    }
+                    player.getInventory().setItemStack(i, item == null ? ItemStack.AIR : item);
                 }
             },
             (player) -> new DatapointInventory("inventory", Arrays.asList(player.getInventory().getItemStacks()))),
@@ -197,10 +206,10 @@ public class SkyblockDataHandler {
             (player, dp) -> {
                 List<ItemStack> items = (List<ItemStack>) dp.getValue();
                 if (items.size() >= 4) {
-                    player.setEquipment(EquipmentSlot.BOOTS, items.get(0));
-                    player.setEquipment(EquipmentSlot.LEGGINGS, items.get(1));
-                    player.setEquipment(EquipmentSlot.CHESTPLATE, items.get(2));
-                    player.setEquipment(EquipmentSlot.HELMET, items.get(3));
+                    player.setEquipment(EquipmentSlot.BOOTS, refresh(items.get(0)));
+                    player.setEquipment(EquipmentSlot.LEGGINGS, refresh(items.get(1)));
+                    player.setEquipment(EquipmentSlot.CHESTPLATE, refresh(items.get(2)));
+                    player.setEquipment(EquipmentSlot.HELMET, refresh(items.get(3)));
                 }
             },
             (player) -> new DatapointInventory("armor", List.of(

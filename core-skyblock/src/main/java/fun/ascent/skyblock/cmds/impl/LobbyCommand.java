@@ -16,7 +16,7 @@ public class LobbyCommand extends Command {
         setDefaultExecutor((sender, _) -> {
             if (!(sender instanceof SkyblockPlayer player)) return;
             
-            String targetServer = ServerLookup.findAnyByPrefix("lobby");
+            String targetServer = fun.ascent.common.redis.ServerNames.lobby();
             if (targetServer == null) {
                 player.sendMessage(text("<red>The Main Lobby is currently unavailable!"));
                 return;

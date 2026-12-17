@@ -30,7 +30,8 @@ public final class DungeonFloors {
         }
 
         String compact = s.replace(" ", "").replace("_", "").replace("-", "");
-        if (compact.equals("E") || compact.equals("ENTRANCE") || compact.equals("0")) return "E";
+        if (compact.equals("E") || compact.equals("ENTRANCE") || compact.equals("0")
+                || compact.equals("F0") || compact.equals("FLOOR0")) return "E";
 
         for (int i = 1; i <= 7; i++) {
             if (compact.equals(String.valueOf(i))
@@ -92,28 +93,14 @@ public final class DungeonFloors {
     }
 
     public static String findDungeonServer() {
-        List<ServerPing> servers = ServerLookup.findByPrefix("dungeon-");
-        for (ServerPing ping : servers) {
-            if (ping.serverName() != null && ping.serverName().startsWith("dungeon-")
-                    && !ping.serverName().startsWith("dungeon-hub")) {
-                return ping.serverName();
-            }
-        }
-        // fall back to any "dungeonN" style server
-        for (ServerPing ping : servers) {
-            if (ping.serverName() != null && !ping.serverName().startsWith("dungeon-hub")
-                    && !ping.serverName().equals("dungeon-hub")) {
-                return ping.serverName();
-            }
-        }
-        return null;
+        return fun.ascent.common.redis.ServerNames.dungeon();
     }
 
     public static String findDungeonHubServer() {
-        String hub = ServerLookup.findAnyByPrefix("dungeon-hub");
+        String hub = fun.ascent.common.redis.ServerNames.dungeonHub();
         if (hub != null) return hub;
-        String skyblock = ServerLookup.findAnyByPrefix("skyblock");
+        String skyblock = fun.ascent.common.redis.ServerNames.hub();
         if (skyblock != null) return skyblock;
-        return ServerLookup.findAnyByPrefix("lobby");
+        return fun.ascent.common.redis.ServerNames.lobby();
     }
 }

@@ -20,7 +20,7 @@ import java.nio.file.Path;
 
 public class DungeonHubManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(DungeonHubManager.class);
-    private static final Pos SPAWN = new Pos(0, 125, 0, 0, 0);
+    private static final Pos SPAWN = new Pos(0.5, 125, 0.5, 180, 0);
     private static boolean initialized = false;
     @Getter
     private static InstanceContainer dungeonHubInstance;

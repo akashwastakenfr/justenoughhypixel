@@ -21,7 +21,7 @@ public class HubCommand extends Command {
             
             String serverType = System.getenv().getOrDefault("ASCENT_SERVER_TYPE", "HUB");
             if (serverType.equalsIgnoreCase("ISLAND")) {
-                String targetServer = ServerLookup.findAnyByPrefix("skyblock");
+                String targetServer = fun.ascent.common.redis.ServerNames.hub();
                 if (targetServer == null) {
                     player.sendMessage(text("<red>SkyBlock Hub is currently offline!"));
                     return;

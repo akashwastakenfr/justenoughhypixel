@@ -3,6 +3,9 @@ package fun.ascent.skyblock.player.scoreboard;
 import fun.ascent.skyblock.player.SkyblockPlayer;
 import fun.ascent.skyblock.events.EventManager;
 import fun.ascent.skyblock.events.SEvent;
+import fun.ascent.skyblock.calendar.Calendar;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
@@ -26,6 +29,13 @@ public class ScoreboardManager {
         });
 
         MinecraftServer.getSchedulerManager().buildTask(() -> {
+            Calendar.SkyBlockTime time = Calendar.getCachedTime();
+            String serverName = System.getenv().getOrDefault("ASCENT_SERVER_NAME", "hub-1");
+            String dateLine = time != null ? (time.getMonthName() + " " + time.getOrdinalDay()) : "";
+            Component tabHeader = MiniMessage.miniMessage().deserialize(
+                    "\n<yellow><bold>SKYBLOCK</bold>\n<gray>" + dateLine + " <dark_gray>| <white>" + serverName + "\n");
+            Component tabFooter = MiniMessage.miniMessage().deserialize(
+                    "\n<yellow>mc.hypixel.net</yellow>\n");
             for (Player player : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
                 if (player instanceof SkyblockPlayer sbPlayer) {
                     AdvancedScoreboard scoreboard = scoreboards.get(sbPlayer.getUuid());
@@ -35,6 +45,7 @@ public class ScoreboardManager {
                     }
                     scoreboard.update();
                     sbPlayer.setDisplayName(fun.ascent.common.user.UserManager.getDisplayName(sbPlayer.getUuid()));
+                    sbPlayer.sendPlayerListHeaderAndFooter(tabHeader, tabFooter);
                 }
             }
         }).repeat(TaskSchedule.tick(4)).schedule();

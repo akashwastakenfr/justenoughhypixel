@@ -129,7 +129,7 @@ public class GUIProfileSelect extends InventoryGUI {
 
         String serverType = System.getenv().getOrDefault("ASCENT_SERVER_TYPE", "HUB");
         if (serverType.equalsIgnoreCase("HUB")) {
-            String targetServer = ServerLookup.findAnyByPrefix("island");
+            String targetServer = fun.ascent.common.redis.ServerNames.island();
             if (targetServer != null) {
                 ProfileManager.saveProfile(profile.profileID);
                 if (RedisManager.isInitialized()) {
@@ -138,7 +138,7 @@ public class GUIProfileSelect extends InventoryGUI {
                 ProxyTransfer.send(player, targetServer);
             }
         } else {
-            String targetServer = ServerLookup.findAnyByPrefix("skyblock");
+            String targetServer = fun.ascent.common.redis.ServerNames.hub();
             if (targetServer != null) {
                 ProfileManager.saveProfile(profile.profileID);
                 if (RedisManager.isInitialized()) {
