@@ -249,7 +249,7 @@ public class AdvancedScoreboard {
     public static class FooterBlock implements ScoreboardBlock {
         @Override
         public List<String> render(SkyblockPlayer player) {
-            return List.of("<yellow>mc.hypixel.net</yellow>");
+            return List.of("<yellow>mc.hypixel.fun</yellow>");
         }
     }
 }

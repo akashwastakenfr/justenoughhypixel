@@ -35,7 +35,7 @@ public class ScoreboardManager {
             Component tabHeader = MiniMessage.miniMessage().deserialize(
                     "\n<yellow><bold>SKYBLOCK</bold>\n<gray>" + dateLine + " <dark_gray>| <white>" + serverName + "\n");
             Component tabFooter = MiniMessage.miniMessage().deserialize(
-                    "\n<yellow>mc.hypixel.net</yellow>\n");
+                    "\n<yellow>mc.hypixel.fun</yellow>\n");
             for (Player player : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
                 if (player instanceof SkyblockPlayer sbPlayer) {
                     AdvancedScoreboard scoreboard = scoreboards.get(sbPlayer.getUuid());
