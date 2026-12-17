@@ -44,6 +44,6 @@ Lookups use `fun.ascent.common.redis.ServerNames` with legacy fallbacks (`skyblo
 ## Ongoing cleanup order
 1. ✅ Items: explicit `ItemCatalog` + category folders + docs.
 2. ✅ Commands: explicit `CommandCatalog`.
-3. Next: event loader (`EventCatalog`) and split remaining large god-classes (`SkyblockItem`, `ItemRegistry`,
-   `BlockManager`) into focused loaders/handlers.
-4. Dungeon: flesh out floor by floor (Entrance → F1 → F2 → ... → F7; specific bosses, rooms, mechanics).
+3. ✅ Events: explicit `EventCatalog` (no classpath scanning).
+4. Next: split remaining large god-classes (`SkyblockItem`, `ItemRegistry`, `BlockManager`) into focused loaders/handlers.
+5. Dungeon: floor-specific implementations — ✅ Entrance (Watcher waves + shield), ✅ Floor I (Bonzo balloons + Undead Finale revive); next F2 Scarf → F3 ... → F7, Master Mode variants.

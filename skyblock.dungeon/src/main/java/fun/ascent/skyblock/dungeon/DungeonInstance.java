@@ -80,6 +80,8 @@ public class DungeonInstance {
     private int spawnedBosses = 0;
     private int entranceWave = 0;
     private int entranceWaveAlive = 0;
+    private boolean bonzoRevived = false;
+    private int bossAbilityTimer = 0;
 
     private PendingSpawn bossSpawn;
     private DungeonMob bossMob;
@@ -988,6 +990,56 @@ public class DungeonInstance {
             String state = shielded ? " <gray>(Shielded)" : " <gray>- <white>" + Math.round(progress * 100f) + "%";
             bossBar.name(text(masterPrefix + "<red><bold>" + DungeonBalance.bossName(floor) + state));
         }
+
+        // Floor I: Bonzo throws exploding balloons every 5 seconds.
+        if (isBonzoFloor() && bossMob != null && !bossMob.isDead()) {
+            bossAbilityTimer += 10;
+            if (bossAbilityTimer >= 100) {
+                bossAbilityTimer = 0;
+                throwBonzoBalloon();
+            }
+        }
+    }
+
+    private void throwBonzoBalloon() {
+        if (bossSpawn == null) return;
+        List<SkyblockPlayer> online = new ArrayList<>();
+        for (SkyblockPlayer p : members.values()) {
+            if (p.isOnline() && p.getInstance() == instance
+                    && p.getPosition().distance(bossSpawn.pos()) <= 22) {
+                online.add(p);
+            }
+        }
+        if (online.isEmpty()) return;
+        SkyblockPlayer target = online.get(new Random().nextInt(online.size()));
+        Pos balloonPos = target.getPosition();
+        double damage = DungeonBalance.mobDamage(floor, false) * 1.1;
+
+        for (SkyblockPlayer p : online) {
+            p.playSound(Sound.sound(Key.key("entity.firework_rocket.launch"), Sound.Source.PLAYER, 1f, 1.2f));
+            p.sendActionBar(text("<red>Bonzo throws a balloon! <gray>Move away!"));
+        }
+        MinecraftServer.getSchedulerManager().buildTask(() -> {
+            if (destroyed || completed || !runStarted) return;
+            if (bossMob == null || bossMob.isDead()) return;
+            for (SkyblockPlayer p : new ArrayList<>(members.values())) {
+                if (!p.isOnline() || p.getInstance() != instance) continue;
+                if (p.getPosition().distance(balloonPos) <= 4.0) {
+                    p.playSound(Sound.sound(Key.key("entity.generic.explode"), Sound.Source.PLAYER, 0.9f, 1.2f));
+                    p.removeHealth(damage);
+                    fun.ascent.skyblock.player.combat.DamageIndicator.spawn(instance,
+                            p.getPosition().add(0, 1, 0), damage, false);
+                }
+            }
+            if (instance != null) {
+                for (SkyblockPlayer p : members.values()) {
+                    if (p.isOnline() && p.getInstance() == instance
+                            && p.getPosition().distance(balloonPos) <= 16 && p.getPosition().distance(balloonPos) > 4) {
+                        p.playSound(Sound.sound(Key.key("entity.generic.explode"), Sound.Source.PLAYER, 0.5f, 1.3f));
+                    }
+                }
+            }
+        }).delay(TaskSchedule.tick(40)).schedule();
     }
 
     private boolean nearAnyPlayer(Pos pos, List<SkyblockPlayer> players, double range) {
@@ -1070,8 +1122,40 @@ public class DungeonInstance {
         }
         if (floor == DungeonFloor.ENTRANCE) {
             spawnEntranceWave();
+        } else if (isBonzoFloor()) {
+            spawnBossAdds("Undead Performer", 2, 0.5, 0.7);
         }
         System.out.printf("[Dungeon] Spawned boss %s for %s (%s)%n", bossName, floor.shortName(), id);
+    }
+
+    private boolean isBonzoFloor() {
+        return floor == DungeonFloor.FLOOR_1 || floor == DungeonFloor.MASTER_1;
+    }
+
+    private void spawnBossAdds(String name, int count, double healthMult, double damageMult) {
+        if (bossSpawn == null) return;
+        Pos base = bossSpawn.pos();
+        for (int i = 0; i < count; i++) {
+            double angle = (Math.PI * 2 * i) / Math.max(1, count) + Math.PI / 4;
+            Pos spot = findFloorSpot(base.x() + Math.cos(angle) * 4.5, base.z() + Math.sin(angle) * 4.5);
+            if (spot == null) spot = base;
+            EntityType type = i % 2 == 0 ? EntityType.ZOMBIE : EntityType.SKELETON;
+            DungeonMob add = new DungeonMob(
+                    type, name,
+                    DungeonBalance.mobLevel(floor, false),
+                    DungeonBalance.mobHealth(floor, false) * healthMult,
+                    DungeonBalance.mobDamage(floor, false) * damageMult,
+                    DungeonBalance.mobSpeed(floor),
+                    DungeonBalance.mobXp(floor, false) * 0.35,
+                    DungeonBalance.mobCoins(floor, false),
+                    1,
+                    MobCategory.UNDEAD,
+                    false,
+                    null
+            );
+            add.setInstance(instance, spot);
+            spawnedMobs.add(add);
+        }
     }
 
     private void spawnEntranceWave() {
@@ -1153,6 +1237,24 @@ public class DungeonInstance {
 
     private void handleBossKilled() {
         if (completed) return;
+        // Floor I: Bonzo revives once into his Undead Finale phase.
+        if (isBonzoFloor() && !bonzoRevived) {
+            bonzoRevived = true;
+            bossAbilityTimer = 0;
+            bossMob = null;
+            for (SkyblockPlayer p : members.values()) {
+                if (!p.isOnline()) continue;
+                p.showTitle(Title.title(
+                        text("<dark_red><bold>UNDEAD FINALE"),
+                        text("<red>Bonzo <gray>has revived!"),
+                        Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(2), Duration.ofMillis(400))));
+                p.sendMessage(text("<red>Bonzo <gray>revives! <dark_red>Stronger balloon barrages incoming!"));
+                p.playSound(Sound.sound(Key.key("entity.wither.spawn"), Sound.Source.PLAYER, 1f, 1.3f));
+            }
+            MinecraftServer.getSchedulerManager().buildTask(this::spawnBonzoRevived)
+                    .delay(TaskSchedule.tick(20)).schedule();
+            return;
+        }
         if (bossBar != null) {
             for (SkyblockPlayer p : members.values()) {
                 if (p.isOnline()) p.hideBossBar(bossBar);
@@ -1160,6 +1262,31 @@ public class DungeonInstance {
             bossBar = null;
         }
         completeDungeon();
+    }
+
+    private void spawnBonzoRevived() {
+        if (destroyed || completed || bossSpawn == null) return;
+        String bossName = DungeonBalance.bossName(floor);
+        DungeonMob boss = new DungeonMob(
+                DungeonBalance.bossType(floor), bossName,
+                DungeonBalance.mobLevel(floor, true),
+                DungeonBalance.mobHealth(floor, true) * 0.75,
+                DungeonBalance.mobDamage(floor, true) * 1.25,
+                DungeonBalance.mobSpeed(floor) + 8,
+                DungeonBalance.mobXp(floor, true),
+                DungeonBalance.mobCoins(floor, true),
+                120,
+                entityTypeToCategory(DungeonBalance.bossType(floor)),
+                true,
+                this::handleBossKilled
+        );
+        bossMob = boss;
+        boss.setInstance(instance, bossSpawn.pos());
+        spawnedMobs.add(boss);
+        spawnBossAdds("Undead Performer", 2, 0.5, 0.8);
+        for (SkyblockPlayer p : members.values()) {
+            if (p.isOnline()) p.showBossBar(bossBar);
+        }
     }
 
     private void completeDungeon() {
