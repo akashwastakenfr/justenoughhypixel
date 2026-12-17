@@ -17,8 +17,8 @@ import java.util.Map;
 import static fun.ascent.common.StringUtility.text;
 
 /**
- * Dungeon Potion I - VII sold by Ophelia. Combines regeneration, strength,
- * crit, speed and defense bonuses into one consumable potion.
+ * Dungeon Potion I - VII sold by Ophelia. Exact Hypixel tier values:
+ * Regen, Strength, Crit Chance/Damage, Speed, Defense and Archery.
  */
 public class DungeonPotionItem implements ItemDefinition {
 
@@ -26,6 +26,7 @@ public class DungeonPotionItem implements ItemDefinition {
     private static final String[] TIER_COLORS = {
             "<white>", "<white>", "<green>", "<green>", "<blue>", "<blue>", "<dark_purple>"
     };
+    private static final String[] ARCHERY_ROMAN = {"", "I", "II", "III"};
 
     private final int tier;
 
@@ -42,28 +43,59 @@ public class DungeonPotionItem implements ItemDefinition {
         return TIER_COLORS[tier - 1] + "Dungeon " + ROMAN[tier - 1] + " Potion";
     }
 
+    private double healthRegen() {
+        return switch (tier) {
+            case 1 -> 2.5;
+            case 2 -> 5.0;
+            case 3, 4, 5 -> 7.5;
+            default -> 10.0;
+        };
+    }
+
     private int strength() {
-        return tier >= 7 ? 40 : 20;
+        return switch (tier) {
+            case 7 -> 40;
+            case 4, 5, 6 -> 30;
+            default -> 20;
+        };
     }
 
     private int critChance() {
-        return tier <= 2 ? 10 : (tier >= 7 ? 20 : 15);
+        if (tier <= 2) return 10;
+        if (tier <= 4) return 15;
+        return 20;
     }
 
     private int critDamage() {
-        return tier <= 2 ? 10 : (tier >= 7 ? 30 : 20);
+        if (tier <= 2) return 10;
+        if (tier <= 4) return 20;
+        return 30;
     }
 
     private int speed() {
-        return Math.min(15, 5 + (tier - 1) * 2);
+        return switch (tier) {
+            case 1 -> 5;
+            case 2, 3, 4, 5 -> 10;
+            default -> 15;
+        };
     }
 
     private int defense() {
-        return 5 * tier;
+        return switch (tier) {
+            case 1, 2 -> 5;
+            case 3 -> 10;
+            case 4, 5, 6 -> 15;
+            default -> 20;
+        };
     }
 
-    private double healthRegen() {
-        return tier >= 7 ? 20 : tier * 2.5;
+    private int archeryLevel() {
+        return switch (tier) {
+            case 4 -> 1;
+            case 5 -> 2;
+            case 6, 7 -> 3;
+            default -> 0;
+        };
     }
 
     private int durationMinutes() {
@@ -81,26 +113,76 @@ public class DungeonPotionItem implements ItemDefinition {
         return map;
     }
 
+    private String regenRoman() {
+        return switch (tier) {
+            case 1 -> "I";
+            case 2 -> "II";
+            case 3, 4, 5 -> "III";
+            default -> "IV";
+        };
+    }
+
+    private String strengthRoman() {
+        return switch (tier) {
+            case 7 -> "V";
+            case 4, 5, 6 -> "IV";
+            default -> "III";
+        };
+    }
+
+    private String critRoman() {
+        if (tier <= 2) return "I";
+        if (tier <= 4) return "II";
+        return "III";
+    }
+
+    private String speedRoman() {
+        return switch (tier) {
+            case 1 -> "I";
+            case 2, 3, 4, 5 -> "II";
+            default -> "III";
+        };
+    }
+
+    private String defenseRoman() {
+        return switch (tier) {
+            case 1, 2 -> "I";
+            case 3 -> "II";
+            case 4, 5, 6 -> "III";
+            default -> "V";
+        };
+    }
+
+    private double regenBonus() {
+        return healthRegen() - 100.0 > 0 ? healthRegen() : healthRegen();
+    }
+
+    private static String fmt(double value) {
+        return value == Math.floor(value) ? String.valueOf((int) value) : String.valueOf(value);
+    }
+
     @Override
     public SkyblockItem.Builder apply(SkyblockItem.Builder builder) {
+        String desc = "<gray>Grants several dungeon potion effects for <green>" + durationMinutes()
+                + " minutes<gray> when consumed.\n\n"
+                + "<gray>Regeneration <red>" + regenRoman() + "<gray>: <red>+<red>" + fmt(healthRegen()) + " Health Regen\n"
+                + "<gray>Strength <red>" + strengthRoman() + "<gray>: <red>+" + strength() + " Strength\n"
+                + "<gray>Critical <blue>" + critRoman() + "<gray>: <blue>+" + critChance() + "% Crit Chance, <blue>+" + critDamage() + "% Crit Damage\n"
+                + "<gray>Speed <white>" + speedRoman() + "<gray>: <white>+" + speed() + " Speed\n"
+                + "<gray>Defense <green>" + defenseRoman() + "<gray>: <green>+" + defense() + " Defense"
+                + (archeryLevel() > 0 ? "\n<gray>Archery <gold>" + ARCHERY_ROMAN[archeryLevel()] + "<gray>: <gold>+" + (archeryLevel() * 12) + "% Bow Damage" : "")
+                + "\n\n<yellow>Right-click to consume!";
         return builder
                 .displayName(displayName())
-                .description(
-                        "<gray>Grants several dungeon potion effects",
-                        "<gray>for <green>" + durationMinutes() + " minutes<gray> when consumed.",
-                        "",
-                        "<gray>Health Regen: <red>+" + (healthRegen() == Math.floor(healthRegen()) ? String.valueOf((int) healthRegen()) : healthRegen()),
-                        "<gray>Strength: <red>+" + strength(),
-                        "<gray>Crit Chance: <red>+" + critChance() + "%",
-                        "<gray>Crit Damage: <red>+" + critDamage() + "%",
-                        "<gray>Speed: <red>+" + speed(),
-                        "<gray>Defense: <green>+" + defense())
-                .consumable(true);
+                .description(desc.split("\n"))
+                .consumable(true)
+                .reforgeable(false);
     }
 
     @Override
     public ItemAbility ability() {
-        return null;
+        return new ItemAbility("Dungeon Potion", ItemAbility.AbilityType.RIGHT_CLICK,
+                List.of(), 0, 0, 0, 0);
     }
 
     @Override
@@ -111,11 +193,16 @@ public class DungeonPotionItem implements ItemDefinition {
         if (id == null || !id.equals(getItemId())) return;
 
         player.setItemInHand(PlayerHand.MAIN, held.withAmount(a -> a - 1));
-        player.applyEffect("dungeon_potion", bonuses(), durationMinutes() * 60);
+        Map<Stats, Double> bonuses = new EnumMap<>(bonuses());
+        if (archeryLevel() > 0) {
+            bonuses.put(Stats.BONUS_DAMAGE, bonuses.getOrDefault(Stats.BONUS_DAMAGE, 0.0) + archeryLevel() * 12.0);
+        }
+        player.applyEffect("dungeon_potion", bonuses, durationMinutes() * 60);
         if (player.getActiveProfileData() != null) {
             player.addHealth(player.maxStat(Stats.HEALTH));
-            player.addMana(player.maxStat(Stats.INTELLIGENCE));
+            player.addMana(player.maxMana());
         }
+        player.updatePlayer();
         player.sendMessage(text(TIER_COLORS[tier - 1] + "Dungeon " + ROMAN[tier - 1] + " Potion <gray>effects applied for <green>"
                 + durationMinutes() + " minutes<gray>!"));
         player.playSound(Sound.sound(Key.key("entity.player.burp"), Sound.Source.PLAYER, 1f, 1f));

@@ -41,12 +41,16 @@ public enum RoomShape {
     }
 
     public static RoomShape[] fittingShapes(int gridSize) {
+        return fittingShapes(gridSize, gridSize);
+    }
+
+    public static RoomShape[] fittingShapes(int width, int height) {
         List<RoomShape> fitting = new ArrayList<>();
         for (RoomShape shape : values()) {
             if (shape.excludeFromPlacement) continue;
             boolean fits = true;
             for (GridPoint p : shape.points) {
-                if (p.x() >= gridSize - 1 || p.y() >= gridSize - 1) {
+                if (p.x() < 0 || p.y() < 0 || p.x() >= width - 1 || p.y() >= height - 1) {
                     fits = false;
                     break;
                 }

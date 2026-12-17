@@ -146,6 +146,29 @@ public class ProfilePlayer {
                 questData.setSkyblockPlayer(this.skyblockPlayer);
             }
         }
+        ensureLevelStatRewards();
+    }
+
+    /**
+     * Backfills missing permanent level-up stat rewards for old saves:
+     * every level +5 Health, every 10th +10 Health instead, every 5th +1 Strength.
+     * Idempotent: only raises a stat when it is below the level entitlement.
+     */
+    public void ensureLevelStatRewards() {
+        if (level == null || level.curLevel <= 0) return;
+        if (stats == null) stats = new HashMap<>();
+        double expectedHealth = Stats.HEALTH.getBaseStat() + SkyblockLevel.getHealthReward(0, level.curLevel);
+        double expectedStrength = Stats.STRENGTH.getBaseStat() + SkyblockLevel.getStrengthReward(0, level.curLevel);
+        ensureMinimumStat(Stats.HEALTH, expectedHealth);
+        ensureMinimumStat(Stats.STRENGTH, expectedStrength);
+    }
+
+    private void ensureMinimumStat(Stats base, double minimumTotal) {
+        Stat current = stats.get(base.name().toLowerCase());
+        double currentValue = current != null ? current.getCurValue() : base.getBaseStat();
+        if (currentValue + 1e-6 < minimumTotal) {
+            addToStat(base, minimumTotal - currentValue);
+        }
     }
 
     public void updateStats() {
@@ -219,6 +242,7 @@ public class ProfilePlayer {
             skyblockPlayer.sendMessage(text(centerText("§8+" + rewardStr)));
         }
         skyblockPlayer.sendMessage(Component.empty());
+        skyblockPlayer.updatePlayer();
 
 
 
@@ -242,12 +266,29 @@ public class ProfilePlayer {
     }
 
     public void addToStat(Stats base, double amount) {
+        if (base == null || amount == 0) return;
+        if (stats == null) stats = new HashMap<>();
         Stat stat = StatBuilder.build(base);
         if (stats.containsKey(stat.id)) {
             stat = stats.get(stat.id);
         }
         stat.setMaxValue(stat.getMaxValue() + amount);
         stats.put(stat.id, stat.addCurValue(amount));
+        persistStats();
+        if (skyblockPlayer != null) {
+            skyblockPlayer.updatePlayer();
+        }
+    }
+
+    /** Writes current permanent stats into the STATS datapoint immediately. */
+    private void persistStats() {
+        if (dataHandler == null || stats == null) return;
+        var dp = dataHandler.get(SkyblockDataHandler.Data.STATS);
+        if (dp instanceof fun.ascent.skyblock.data.impl.DatapointMapDouble mapDp) {
+            Map<String, Double> map = new HashMap<>();
+            stats.forEach((id, stat) -> map.put(id, stat.getCurValue()));
+            mapDp.setValue(map);
+        }
     }
 
     public SkyblockDataHandler getDataHandler() {

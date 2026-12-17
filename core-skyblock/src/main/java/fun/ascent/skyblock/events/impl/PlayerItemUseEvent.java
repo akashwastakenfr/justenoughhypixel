@@ -36,24 +36,33 @@ public class PlayerItemUseEvent extends SEvent<PlayerUseItemEvent> {
         ItemDefinition definition = ItemDefinitions.get(itemId);
         if (definition == null) return;
 
-        ItemAbility ability = definition.ability();
-        if (ability == null || ability.abilityType() != ItemAbility.AbilityType.RIGHT_CLICK) return;
+        ItemAbility ability = definition.ability(player.isSneaking());
+        if (ability == null) return;
+        boolean usable = ability.abilityType() == ItemAbility.AbilityType.RIGHT_CLICK
+                || (ability.abilityType() == ItemAbility.AbilityType.SNEAK && player.isSneaking());
+        if (!usable) return;
 
-        if (ability.cooldownSeconds() > 0 && !player.startCooldown(itemId, ability.cooldownSeconds())) {
-            int remaining = player.getCooldownRemaining(itemId);
-            player.sendMessage(text("<red>This ability is on cooldown for " + remaining + "s."));
-            return;
+        String cooldownKey = itemId + ":" + ability.abilityName();
+        if (ability.cooldownSeconds() > 0) {
+            int remaining = player.getCooldownRemaining(cooldownKey);
+            if (remaining > 0) {
+                player.sendMessage(text("<red>This ability is on cooldown for " + remaining + "s."));
+                return;
+            }
         }
 
         if (ability.manaCost() > 0 && !player.consumeMana(ability.manaCost())) {
-            if (ability.cooldownSeconds() > 0) player.startCooldown(itemId, 0);
             return;
+        }
+
+        if (ability.cooldownSeconds() > 0) {
+            player.startCooldown(cooldownKey, ability.cooldownSeconds());
         }
 
         if (ability.manaCost() > 0) {
             ActionBar.of(player.getUuid()).addReplacement(
                     ActionBar.Section.DEFENSE,
-                    "<aqua>-" + ability.manaCost() + " (<gold>" + ability.abilityName() + "<aqua>)",
+                    "<aqua>-" + ability.manaCost() + " Mana (<gold>" + ability.abilityName() + "<aqua>)",
                     40, 10);
         }
 

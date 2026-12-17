@@ -14,8 +14,7 @@ public class AspectOfTheEnd implements ItemDefinition {
 
     private static final ItemAbility ABILITY = new ItemAbility(
             "Instant Transmission", ItemAbility.AbilityType.RIGHT_CLICK,
-            List.of("Teleport <green>8 blocks</green> ahead of you and",
-                    "gain <green>+50 <white>✦ Speed</white> for <green>3 seconds</green>."),
+            List.of("Teleport <green>8 blocks</green> ahead of you and gain <green>+50 Speed</green> for <green>3 seconds</green>."),
             50, 0, 0, 0
     );
 

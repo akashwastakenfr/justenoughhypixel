@@ -69,6 +69,11 @@ levels:
       statistics:
         health:
           base: 5.0
+  - type: statistic
+    data:
+      statistics:
+        strength:
+          base: 1.0
   - type: custom
     data:
       customAward: ACCESS_TO_GARDEN
@@ -140,7 +145,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -273,7 +278,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -403,7 +408,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -533,7 +538,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -663,7 +668,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -796,7 +801,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -926,7 +931,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -1056,7 +1061,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -1186,7 +1191,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -1316,7 +1321,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -1449,7 +1454,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -1579,7 +1584,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -1709,7 +1714,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -1839,7 +1844,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -1969,7 +1974,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -2099,7 +2104,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -2229,7 +2234,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -2359,7 +2364,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -2489,7 +2494,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -2619,7 +2624,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -2749,7 +2754,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -2879,7 +2884,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -3009,7 +3014,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -3139,7 +3144,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -3269,7 +3274,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -3399,7 +3404,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -3529,7 +3534,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -3659,7 +3664,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -3789,7 +3794,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -3919,7 +3924,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -4049,7 +4054,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -4179,7 +4184,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -4309,7 +4314,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -4439,7 +4444,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -4569,7 +4574,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -4699,7 +4704,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -4829,7 +4834,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -4959,7 +4964,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -5089,7 +5094,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -5219,7 +5224,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -5349,7 +5354,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -5479,7 +5484,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -5609,7 +5614,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -5739,7 +5744,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -5869,7 +5874,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -5999,7 +6004,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -6129,7 +6134,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -6259,7 +6264,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -6389,7 +6394,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:
@@ -6519,7 +6524,7 @@ levels:
     data:
       statistics:
         health:
-          base: 5.0
+          base: 10.0
   - type: statistic
     data:
       statistics:

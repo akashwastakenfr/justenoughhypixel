@@ -82,7 +82,7 @@ public class ActionBar {
     }
 
     public enum Section {
-        HEALTH, DEFENSE, MANA;
+        HEALTH, DEFENSE, VITALITY, MANA;
         static final Section[] VALUES = values();
     }
 

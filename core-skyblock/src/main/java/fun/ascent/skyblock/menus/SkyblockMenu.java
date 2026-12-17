@@ -15,7 +15,7 @@ import fun.ascent.skyblock.player.level.gui.SkyblockLevelMenu;
 import fun.ascent.skyblock.player.level.SkyblockLevel;
 import fun.ascent.skyblock.player.profiles.ProfilePlayer;
 import fun.ascent.skyblock.player.skill.gui.SkillOverviewMenu;
-import fun.ascent.skyblock.player.stats.Stat;
+import fun.ascent.skyblock.player.stats.Stats;
 import fun.ascent.skyblock.quest.gui.GUIQuestLog;
 import fun.ascent.skyblock.menus.gui.profiles.GUIProfileManagement;
 import net.kyori.adventure.text.Component;
@@ -52,7 +52,7 @@ public class SkyblockMenu extends InventoryGUI implements RefreshingGUI {
         ProfilePlayer plProfile = ((SkyblockPlayer) e.player()).getActiveProfileData();
         if (plProfile == null) return;
 
-        setYourProfile(plProfile);
+        setYourProfile();
         setSkyblockLeveling(plProfile);
         setYourBags();
         setPets();
@@ -68,7 +68,7 @@ public class SkyblockMenu extends InventoryGUI implements RefreshingGUI {
         setBoosterCookie(plProfile);
     }
 
-    private void setYourProfile(ProfilePlayer plProfile) {
+    private void setYourProfile() {
         set(new GUIClickableItem(13) {
             @Override
             public void run(InventoryPreClickEvent e, Player player) {
@@ -77,22 +77,34 @@ public class SkyblockMenu extends InventoryGUI implements RefreshingGUI {
 
             @Override
             public ItemStack.Builder getItem(Player player) {
+                SkyblockPlayer sp = (SkyblockPlayer) player;
                 List<Component> lore = new ArrayList<>();
                 lore.add(miniMessage().deserialize("<gray>View your equipment, stats, and more!").decoration(TextDecoration.ITALIC, false));
                 lore.add(Component.empty());
-                
-                String[] stats = new String[]{"health", "defense", "speed", "strength", "intelligence", "critical_chance", "critical_damage"};
-                for (String statName : stats) {
-                    Stat stat = plProfile.stats.get(statName);
-                    if (stat == null) continue;
-                    lore.add(stat.getText(0));
+
+                // Live stats in the Hypixel order: Speed, Strength, Defense,
+                // Crit Damage, Crit Chance, Health, Intelligence.
+                Stats[] order = {
+                        Stats.SPEED, Stats.STRENGTH, Stats.DEFENSE, Stats.CRITICAL_DAMAGE,
+                        Stats.CRITICAL_CHANCE, Stats.HEALTH, Stats.INTELLIGENCE
+                };
+                for (Stats stat : order) {
+                    double value = sp.playerStat(stat);
+                    if (Double.isNaN(value)) value = 0;
+                    String formatted = String.valueOf(Math.round(value));
+                    if (stat.getStatIntType()) formatted += "%";
+                    lore.add(miniMessage().deserialize(stat.getStatSymbol() + " " + stat.getStatFormattedDisplay()
+                            + ": " + formatted).decoration(TextDecoration.ITALIC, false));
                 }
-                
+
+                lore.add(miniMessage().deserialize("<gray>and more...").decoration(TextDecoration.ITALIC, false));
+                lore.add(Component.empty());
+                lore.add(miniMessage().deserialize("<dark_gray>Also accessible via /stats").decoration(TextDecoration.ITALIC, false));
                 lore.add(Component.empty());
                 lore.add(miniMessage().deserialize("<yellow>Click to view!"));
 
                 return ItemStackCreator.getStackHead(
-                        miniMessage().deserialize("<green>Your SkyBlock Profile"),
+                        miniMessage().deserialize("<green>Stats & Equipment"),
                         player.getSkin(),
                         1,
                         lore
@@ -115,7 +127,7 @@ public class SkyblockMenu extends InventoryGUI implements RefreshingGUI {
                 int nextLevel = level + 1;
                 String curLevelDisplay = "<dark_gray>[" + SkyblockLevel.getLevelColour(level) + level + "<dark_gray>]";
 
-                lore.add(miniMessage().deserialize("<gray>Your SkyBlock Level: " + curLevelDisplay).decoration(TextDecoration.ITALIC, false));
+                lore.add(miniMessage().deserialize("<gray>Your SkyBlock level: " + curLevelDisplay).decoration(TextDecoration.ITALIC, false));
                 lore.add(Component.empty());
                 lore.add(miniMessage().deserialize("<gray>Determine how far you've").decoration(TextDecoration.ITALIC, false));
                 lore.add(miniMessage().deserialize("<gray>progressed in SkyBlock and earn").decoration(TextDecoration.ITALIC, false));

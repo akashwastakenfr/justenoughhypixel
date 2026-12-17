@@ -38,27 +38,43 @@ public final class ActionBarManager {
                 if (!(online instanceof SkyblockPlayer player)) continue;
                 if (player.getActiveProfileData() == null) continue;
 
+                // Dungeon Potion effects are cleared when leaving The Catacombs.
+                if (player.getActiveStatEffects().containsKey("dungeon_potion") && !player.isInDungeon()) {
+                    player.clearEffect("dungeon_potion");
+                }
                 player.updatePlayer();
-
-                ActionBar bar = ActionBar.of(player.getUuid());
-
-                double hp = player.getCurrentHealth();
-                double maxHp = player.maxStat(HEALTH);
-                double def = player.playerStat(DEFENSE);
-                double mana = player.getCurrentMana();
-                double maxMana = player.maxStat(INTELLIGENCE);
-
-                bar.setDefault(ActionBar.Section.HEALTH,
-                        "<red>" + Math.round(hp) + "/" + Math.round(maxHp) + "❤");
-                bar.setDefault(ActionBar.Section.DEFENSE,
-                        def == 0 ? "" : "<green>" + Math.round(def) + "❈ Defense");
-                bar.setDefault(ActionBar.Section.MANA,
-                        "<aqua>" + Math.round(mana) + "/" + Math.round(maxMana) + "✎ Mana");
-
-                player.sendActionBar(text(bar.build()));
             }
             return TaskSchedule.tick(4);
         }, ExecutionType.TICK_END);
+    }
+
+    /**
+     * Rebuilds and sends the action bar immediately using live stats (base +
+     * level rewards + equipment + God Potion/effects). Called from
+     * {@link SkyblockPlayer#updatePlayer()} so stat changes show up instantly.
+     */
+    public static void refreshDisplay(SkyblockPlayer player) {
+        if (player == null || player.getActiveProfileData() == null || !player.isOnline()) return;
+
+        ActionBar bar = ActionBar.of(player.getUuid());
+
+        double hp = player.getCurrentHealth();
+        double maxHp = player.maxStat(HEALTH);
+        double def = player.playerStat(DEFENSE);
+        double vit = player.playerStat(VITALITY);
+        double mana = player.getCurrentMana();
+        double maxMana = player.maxMana();
+
+        bar.setDefault(ActionBar.Section.HEALTH,
+                "<red>" + Math.round(hp) + "/" + Math.round(maxHp) + "❤");
+        bar.setDefault(ActionBar.Section.DEFENSE,
+                def == 0 ? "" : "<green>" + Math.round(def) + "❈ Defense");
+        bar.setDefault(ActionBar.Section.VITALITY,
+                "<dark_red>" + Math.round(vit) + "/" + Math.round(vit) + " Vitality");
+        bar.setDefault(ActionBar.Section.MANA,
+                "<aqua>" + Math.round(mana) + "/" + Math.round(maxMana) + "✎ Mana");
+
+        player.sendActionBar(text(bar.build()));
     }
 
     private static void healthLoop() {
@@ -71,7 +87,11 @@ public final class ActionBarManager {
                 double max = player.maxStat(HEALTH);
                 if (player.getCurrentHealth() >= max) continue;
 
-                player.addHealth(1.5 + (max * 0.01));
+                double heal = 1.5 + (max * 0.01);
+                if (player.isGodPotionActive() && !player.isGodPotionSuspended()) {
+                    heal += 45.0 * 1.5; // God Potion: +45 HP/s (loop runs every 1.5s)
+                }
+                player.addHealth(heal);
             }
             return TaskSchedule.tick(30);
         }, ExecutionType.TICK_END);
@@ -84,10 +104,14 @@ public final class ActionBarManager {
                 if (!(online instanceof SkyblockPlayer player)) continue;
                 if (player.getActiveProfileData() == null) continue;
 
-                double max = player.maxStat(INTELLIGENCE);
+                double max = player.maxMana();
                 if (player.getCurrentMana() >= max) continue;
 
-                player.addMana(max / 50.0);
+                double regen = max / 50.0;
+                if (player.isGodPotionActive() && !player.isGodPotionSuspended()) {
+                    regen += 8.0; // God Potion: +8 Mana/s
+                }
+                player.addMana(regen);
             }
             return TaskSchedule.seconds(1);
         }, ExecutionType.TICK_END);

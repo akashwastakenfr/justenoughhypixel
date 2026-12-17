@@ -47,18 +47,25 @@ public class DungeonManager {
         }
     }
 
-    /** Finds a joinable run for this floor or creates a new one. */
+    /**
+     * Finds a run for this player or creates a new one. Only the player's own
+     * current session/party instance is reused; unrelated players are never
+     * merged into someone else's joinable dungeon.
+     */
     public DungeonInstance findOrCreateDungeon(DungeonFloor floor, UUID playerUuid) {
         DungeonInstance existing = playerDungeonMap.get(playerUuid);
         if (existing != null && existing.floor() == floor && existing.isJoinable()) {
             return existing;
         }
-        DungeonInstance joinable = activeDungeons.values().stream()
-                .filter(d -> d.floor() == floor && d.isJoinable())
-                .max(Comparator.comparingLong(DungeonInstance::createdAt))
-                .orElse(null);
-        if (joinable != null) return joinable;
         return createDungeon(floor);
+    }
+
+    /** Explicitly joins a player to an existing party instance (same-party flow). */
+    public DungeonInstance joinExisting(DungeonFloor floor, UUID playerUuid, DungeonInstance target) {
+        if (target != null && !target.isDestroyed() && !target.isCompleted() && target.floor() == floor) {
+            return target;
+        }
+        return findOrCreateDungeon(floor, playerUuid);
     }
 
     public DungeonInstance createDungeon(DungeonFloor floor) {
@@ -140,13 +147,21 @@ public class DungeonManager {
         InstanceContainer container = dungeon.instance();
         InstanceManager manager = MinecraftServer.getInstanceManager();
         manager.unregisterInstance(container);
+        returnInstance(container);
 
         System.out.printf("[Dungeon] Destroyed dungeon: %s%n", dungeonId);
     }
 
     private InstanceContainer acquireInstance() {
         InstanceContainer pooled = instancePool.poll();
-        if (pooled != null) return pooled;
+        if (pooled != null) {
+            try {
+                MinecraftServer.getInstanceManager().registerInstance(pooled);
+                return pooled;
+            } catch (Exception e) {
+                System.err.println("[Dungeon] Failed to reuse pooled instance: " + e.getMessage());
+            }
+        }
 
         InstanceManager manager = MinecraftServer.getInstanceManager();
         InstanceContainer container = manager.createInstanceContainer();
@@ -155,7 +170,10 @@ public class DungeonManager {
     }
 
     public void returnInstance(InstanceContainer container) {
-        instancePool.offer(container);
+        if (container == null) return;
+        if (instancePool.size() < 4) {
+            instancePool.offer(container);
+        }
     }
 
     public RoomTemplateLoader templates() {

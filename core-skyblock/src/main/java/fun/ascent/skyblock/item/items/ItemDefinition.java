@@ -12,6 +12,13 @@ public interface ItemDefinition {
 
     default ItemAbility ability() { return null; }
 
+    /**
+     * Ability used for a right-click while the player is sneaking. Multi-ability
+     * items such as Aspect of the Void override this (Instant Transmission vs
+     * Ether Transmission); regular items keep using {@link #ability()}.
+     */
+    default ItemAbility ability(boolean sneaking) { return ability(); }
+
     default void onRightClick(SkyblockPlayer player) {}
 
     default void onLeftClick(SkyblockPlayer player) {}

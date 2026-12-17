@@ -207,15 +207,13 @@ public class ItemRegistry {
                                         }
                                         
                                         // 4. Overrides/definitions applying
-                                        ItemDefinition def = ItemDefinitions.get(id);
+                                        ItemDefinition def = ItemDefinitions.get(id.toUpperCase(Locale.ROOT));
                                         if (def != null) {
                                             builder = def.apply(builder);
                                         }
-                                        
+
                                         SkyblockItem item = builder.build();
-                                        ITEMS.put(id, item);
-                                        ITEMS.put(id.toUpperCase(Locale.ROOT), item);
-                                        ITEMS.put(id.toLowerCase(Locale.ROOT), item);
+                                        putItem(id, item);
                                     }
                                 }
                             }
@@ -295,7 +293,7 @@ public class ItemRegistry {
                 docsToUpdate.add(serializeData(data));
             }
 
-            ITEMS.put(data.id(), convert(data));
+            putItem(data.id(), convert(data));
         }
         if (!docsToUpdate.isEmpty()) {
             LOGGER.info("Updating {} items in SQLite with YAML overrides...", docsToUpdate.size());
@@ -318,7 +316,7 @@ public class ItemRegistry {
                         data.color(), data.description(), data.itemModel()
                 );
             }
-            ITEMS.put(data.id(), convert(data));
+            putItem(data.id(), convert(data));
             docsToSave.add(serializeData(data));
         }
         ItemRepository.saveItems(docsToSave);
@@ -427,7 +425,7 @@ public class ItemRegistry {
             } catch (IllegalArgumentException ignored) {}
         }
 
-        ItemDefinition def = ItemDefinitions.get(data.id());
+        ItemDefinition def = data.id() == null ? null : ItemDefinitions.get(data.id().toUpperCase(Locale.ROOT));
         if (def != null) {
             builder = def.apply(builder);
         }
@@ -461,6 +459,13 @@ public class ItemRegistry {
         };
     }
 
+    private static void putItem(String id, SkyblockItem item) {
+        if (id == null || item == null) return;
+        ITEMS.put(id, item);
+        ITEMS.put(id.toUpperCase(Locale.ROOT), item);
+        ITEMS.put(id.toLowerCase(Locale.ROOT), item);
+    }
+
     public static SkyblockItem getItem(String id) {
         if (id == null) return null;
         id = resolveAlias(id);
@@ -478,12 +483,18 @@ public class ItemRegistry {
             material = safeGetMaterial(cleanId.toLowerCase(Locale.ROOT));
         }
         if (material != null && material != Material.AIR) {
-            SkyblockItem fallbackItem = SkyblockItem.builder(cleanId, material, Rarity.COMMON)
-                    .displayName(formatName(cleanId))
-                    .build();
-            ITEMS.put(cleanId, fallbackItem);
-            ITEMS.put(cleanId.toUpperCase(Locale.ROOT), fallbackItem);
-            ITEMS.put(cleanId.toLowerCase(Locale.ROOT), fallbackItem);
+            SkyblockItem.Builder fallbackBuilder = SkyblockItem.builder(cleanId, material, Rarity.COMMON)
+                    .displayName(formatName(cleanId));
+            ItemDefinition fallbackDef = ItemDefinitions.get(cleanId.toUpperCase(Locale.ROOT));
+            if (fallbackDef != null) {
+                try {
+                    fallbackBuilder = fallbackDef.apply(fallbackBuilder);
+                } catch (Exception e) {
+                    LOGGER.warn("Failed to apply definition to fallback item {}", cleanId, e);
+                }
+            }
+            SkyblockItem fallbackItem = fallbackBuilder.build();
+            putItem(cleanId, fallbackItem);
             return fallbackItem;
         }
 
@@ -551,12 +562,18 @@ public class ItemRegistry {
         }
 
         // 4. Dynamic Fallback: construct and cache a Skyblock item for this material!
-        SkyblockItem fallbackItem = SkyblockItem.builder(matName, material, Rarity.COMMON)
-                .displayName(formatName(matName))
-                .build();
-        ITEMS.put(matName, fallbackItem);
-        ITEMS.put(matName.toUpperCase(Locale.ROOT), fallbackItem);
-        ITEMS.put(matName.toLowerCase(Locale.ROOT), fallbackItem);
+        SkyblockItem.Builder fallbackBuilder = SkyblockItem.builder(matName, material, Rarity.COMMON)
+                .displayName(formatName(matName));
+        ItemDefinition fallbackDef = ItemDefinitions.get(matName.toUpperCase(Locale.ROOT));
+        if (fallbackDef != null) {
+            try {
+                fallbackBuilder = fallbackDef.apply(fallbackBuilder);
+            } catch (Exception e) {
+                LOGGER.warn("Failed to apply definition to material fallback {}", matName, e);
+            }
+        }
+        SkyblockItem fallbackItem = fallbackBuilder.build();
+        putItem(matName, fallbackItem);
         return fallbackItem;
     }
 
@@ -569,7 +586,11 @@ public class ItemRegistry {
     }
 
     public static Collection<SkyblockItem> getAllItems() {
-        return Collections.unmodifiableCollection(ITEMS.values());
+        Map<String, SkyblockItem> unique = new LinkedHashMap<>();
+        for (SkyblockItem item : ITEMS.values()) {
+            if (item != null) unique.putIfAbsent(item.getItemId().toUpperCase(Locale.ROOT), item);
+        }
+        return Collections.unmodifiableCollection(unique.values());
     }
 }
 

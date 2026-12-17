@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -19,26 +20,40 @@ public class ItemDefinitions {
 
     public static void init() {
         DEFINITIONS.clear();
+        List<ItemDefinition> catalog;
         try {
-            for (ItemDefinition def : ItemCatalog.all()) {
-                if (def.getItemId() == null) continue;
-                ItemDefinition previous = DEFINITIONS.put(def.getItemId(), def);
+            catalog = ItemCatalog.all();
+        } catch (Throwable t) {
+            LOGGER.error("Failed to build item catalog", t);
+            catalog = List.of();
+        }
+        for (ItemDefinition def : catalog) {
+            try {
+                if (def == null || def.getItemId() == null) continue;
+                String id = def.getItemId().toUpperCase(java.util.Locale.ROOT);
+                ItemDefinition previous = DEFINITIONS.put(id, def);
                 if (previous != null) {
                     LOGGER.warn("Duplicate item definition for {}: {} replaced by {}",
                             def.getItemId(), previous.getClass().getSimpleName(), def.getClass().getSimpleName());
                 }
+            } catch (Throwable t) {
+                LOGGER.error("Failed to register item definition {}", def, t);
             }
-        } catch (Throwable t) {
-            LOGGER.error("Failed to initialise item definitions", t);
         }
         LOGGER.info("Registered {} item definitions.", DEFINITIONS.size());
     }
 
     public static ItemDefinition get(String itemId) {
-        return DEFINITIONS.get(itemId);
+        if (itemId == null) return null;
+        ItemDefinition def = DEFINITIONS.get(itemId);
+        return def != null ? def : DEFINITIONS.get(itemId.toUpperCase(java.util.Locale.ROOT));
     }
 
     public static boolean has(String itemId) {
-        return DEFINITIONS.containsKey(itemId);
+        return get(itemId) != null;
+    }
+
+    public static java.util.Collection<ItemDefinition> getAll() {
+        return DEFINITIONS.values();
     }
 }

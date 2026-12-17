@@ -16,7 +16,7 @@ public enum Stats {
     ATTACK_SPEED(true,"Attack Speed","<yellow>⚔",StatCategory.COMBAT ,"<yellow>",0,100),
     FEROCITY(false,"Ferocity","<red>⫽",StatCategory.COMBAT ,"<red>",0,500),
     SWING_RANGE(false,"Swing Range","<yellow>Ⓢ",StatCategory.COMBAT ,"<yellow>",3,15),
-    INTELLIGENCE(false,"Intelligence","<aqua>✎",StatCategory.COMBAT ,"<aqua>",100,0),
+    INTELLIGENCE(false,"Intelligence","<aqua>✎",StatCategory.COMBAT ,"<aqua>",0,0),
     ABILITY_DAMAGE(true,"Ability Damage","<red>๑",StatCategory.COMBAT ,"<red>",0,0),
     HEALTH_REGEN(false,"Health Regen","<red>❣",StatCategory.COMBAT ,"<red>",100,0),
     VITALITY(false,"Vitality","<dark_red>♨",StatCategory.COMBAT ,"<dark_red>",100,0),
@@ -110,7 +110,7 @@ public enum Stats {
      * Other Stats
      */
     EFFECTIVE_HEALTH(false,"Effective Health","<red>❤",StatCategory.OTHER ,"<red>",0,0),
-    MANA(false,"Mana","<aqua>✎",StatCategory.OTHER ,"<aqua>",0,0),
+    MANA(false,"Mana","<aqua>✎",StatCategory.OTHER ,"<aqua>",100,0),
     ABSORPTION(false,"Absorption","<gold>❤",StatCategory.OTHER ,"<gold>",0,0),
     TRUE_DAMAGE(false,"True Damage","<white>✷",StatCategory.OTHER ,"<white>",0,0),
     HEAT(false,"Heat","<red>♨",StatCategory.OTHER ,"<red>",0,0),

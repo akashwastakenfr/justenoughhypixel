@@ -150,8 +150,11 @@ public class SkyblockLevel {
     }
 
     public static int getHealthReward(int oldLevel, int curLevel) {
-        int diff = curLevel - oldLevel;
-        return (diff * 5);
+        int total = 0;
+        for (int level = oldLevel + 1; level <= curLevel; level++) {
+            total += (level % 10 == 0) ? 10 : 5;
+        }
+        return total;
     }
 
     public static int getStrengthReward(int oldLevel, int curLevel) {

@@ -87,7 +87,7 @@ public final class DungeonFloors {
             case "F4": case "M4": return "Thorn";
             case "F5": case "M5": return "Livid";
             case "F6": case "M6": return "Sadan";
-            case "F7": case "M7": return "Necron";
+            case "F7": case "M7": return "Maxor, Storm, Goldor and Necron";
             default: return "Dungeon Boss";
         }
     }
