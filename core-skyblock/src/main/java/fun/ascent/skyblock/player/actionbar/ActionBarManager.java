@@ -54,8 +54,18 @@ public final class ActionBarManager {
      * {@link SkyblockPlayer#updatePlayer()} so stat changes show up instantly.
      */
     public static void refreshDisplay(SkyblockPlayer player) {
-        if (player == null || player.getActiveProfileData() == null || !player.isOnline()) return;
+        if (player == null || player.getActiveProfileData() == null) return;
+        // Do not write play-state packets while the connection is still in
+        // configuration/login (profile load runs before the player spawns).
+        if (!player.isOnline() || player.getInstance() == null) return;
+        try {
+            sendDisplay(player);
+        } catch (IllegalStateException ignored) {
+            // Connection may be switching server state; the next scheduled tick retries.
+        }
+    }
 
+    private static void sendDisplay(SkyblockPlayer player) {
         ActionBar bar = ActionBar.of(player.getUuid());
 
         double hp = player.getCurrentHealth();
