@@ -37,7 +37,7 @@ public class LobbyConnectionListener {
             player.teleport(world.spawn());
 
             AchievementManager.registerFirstJoin(player);
-            AchievementManager.unlock(player, AchievementCategory.GENERAL, "Achievement Get! Ascent Server!");
+            AchievementManager.unlock(player, AchievementCategory.GENERAL, "Achievement Get! Hypixel Server!");
 
             Rank rank = UserManager.getUser(player.getUuid()).getRank();
             if (rank.isEqualOrHigherThan(Rank.VIP)) {

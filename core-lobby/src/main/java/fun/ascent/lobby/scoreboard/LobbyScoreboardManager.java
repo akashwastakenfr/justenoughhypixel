@@ -41,8 +41,8 @@ public class LobbyScoreboardManager {
     private static void updateTablist(Player player) {
         player.setDisplayName(UserManager.getDisplayName(player.getUuid()));
         player.sendPlayerListHeaderAndFooter(
-                text(" <aqua>You are playing on <yellow><bold>PLAY.ASCENT.FUN \n"),
-                text("\n <green>Ranks, Boosters & MORE! <red>STORE.ASCENT.FUN ")
+                text(" <aqua>You are playing on <yellow><bold>MC.HYPIXEL.FUN \n"),
+                text("\n <green>Ranks, Boosters & MORE! <red>MC.HYPIXEL.FUN ")
         );
     }
 }

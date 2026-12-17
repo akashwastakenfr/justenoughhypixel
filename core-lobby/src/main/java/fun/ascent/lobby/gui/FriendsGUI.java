@@ -120,7 +120,7 @@ public class FriendsGUI extends InventoryGUI {
                     return ItemStackCreator.getStackHead(
                             rank.getPrefix() + player.getUsername(),
                             skin, 1,
-                            "<gray>Ascent Level: <gold>" + level,
+                            "<gray>Hypixel Level: <gold>" + level,
                             "<gray>Achievement Points: <yellow>" + StringUtility.commaify(achievementPoints),
                             "<gray>Guild: <aqua>None",
                             "",
@@ -130,7 +130,7 @@ public class FriendsGUI extends InventoryGUI {
                     return ItemStackCreator.getStack(
                             rank.getPrefix() + player.getUsername(),
                             Material.PLAYER_HEAD, 1,
-                            "<gray>Ascent Level: <gold>" + level,
+                            "<gray>Hypixel Level: <gold>" + level,
                             "<yellow>Click to go back!"
                     );
                 }
@@ -145,7 +145,7 @@ public class FriendsGUI extends InventoryGUI {
                         "<green>Friends",
                         "e063eedb2184354bd43a19deffba51b53dd6b7222f8388caa239cabcdce84",
                         1,
-                        "<gray>View your Ascent friends' profiles,",
+                        "<gray>View your Hypixel friends' profiles,",
                         "<gray>and interact with your online friends!",
                         "",
                         "<yellow>Currently viewing!"
@@ -183,9 +183,9 @@ public class FriendsGUI extends InventoryGUI {
                         "<green>Guild",
                         "fe8b59f8cce510809427c3843cf575fae8fe6a8b7d1560dd46958d148563815",
                         1,
-                        "<gray>Form a guild with other Ascent",
+                        "<gray>Form a guild with other Hypixel",
                         "<gray>players to conquer game modes and",
-                        "<gray>work towards common Ascent",
+                        "<gray>work towards common Hypixel",
                         "<gray>rewards."
                 );
             }
@@ -422,7 +422,7 @@ public class FriendsGUI extends InventoryGUI {
                 // Level and achievement points
                 int friendLevel = getPlayerLevel(entry.uuid);
                 int friendPoints = getPlayerAchievementPoints(entry.uuid);
-                lore.add("<gray>Ascent Level: <gold>" + friendLevel);
+                lore.add("<gray>Hypixel Level: <gold>" + friendLevel);
                 lore.add("<gray>Achievement Points: <yellow>" + StringUtility.commaify(friendPoints));
                 lore.add("<gray>Guild: <aqua>None");
                 lore.add("");

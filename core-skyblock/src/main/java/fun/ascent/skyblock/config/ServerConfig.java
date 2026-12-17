@@ -105,7 +105,7 @@ public record ServerConfig(String host, int port, String velocitySecret) {
         properties.setProperty("velocity.secret", "");
 
         try (OutputStream output = Files.newOutputStream(CONFIG_FILE)) {
-            properties.store(output, "Ascent Skyblock backend settings");
+            properties.store(output, "Hypixel SkyBlock backend settings");
         } catch (IOException e) {
             throw new IllegalStateException("Could not create " + CONFIG_FILE.toAbsolutePath(), e);
         }

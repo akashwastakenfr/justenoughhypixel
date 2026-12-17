@@ -54,7 +54,7 @@ public class ProfileGUI extends InventoryGUI {
                     return ItemStackCreator.getStackHead(
                             rank.getPrefix() + player.getUsername(),
                             skin, 1,
-                            "<gray>Ascent Level: <gold>" + level,
+                            "<gray>Hypixel Level: <gold>" + level,
                             "<gray>Achievement Points: <yellow>" + StringUtility.commaify(achievementPoints),
                             "<gray>Guild: <aqua>None"
                     );
@@ -62,7 +62,7 @@ public class ProfileGUI extends InventoryGUI {
                     return ItemStackCreator.getStack(
                             rank.getPrefix() + player.getUsername(),
                             Material.PLAYER_HEAD, 1,
-                            "<gray>Ascent Level: <gold>" + level,
+                            "<gray>Hypixel Level: <gold>" + level,
                             "<gray>Achievement Points: <yellow>" + StringUtility.commaify(achievementPoints),
                             "<gray>Guild: <aqua>None"
                     );
@@ -83,7 +83,7 @@ public class ProfileGUI extends InventoryGUI {
                         "<green>Friends",
                         "e063eedb2184354bd43a19deffba51b53dd6b7222f8388caa239cabcdce84",
                         1,
-                        "<gray>View your Ascent friends' profiles,",
+                        "<gray>View your Hypixel friends' profiles,",
                         "<gray>and interact with your online friends!",
                         "",
                         "<yellow>Click to view!"
@@ -121,9 +121,9 @@ public class ProfileGUI extends InventoryGUI {
                         "<green>Guild",
                         "fe8b59f8cce510809427c3843cf575fae8fe6a8b7d1560dd46958d148563815",
                         1,
-                        "<gray>Form a guild with other Ascent",
+                        "<gray>Form a guild with other Hypixel",
                         "<gray>players to conquer game modes and",
-                        "<gray>work towards common Ascent",
+                        "<gray>work towards common Hypixel",
                         "<gray>rewards."
                 );
             }
@@ -274,7 +274,7 @@ public class ProfileGUI extends InventoryGUI {
             }
         });
 
-        // Ascent Leveling (slot 31)
+        // Hypixel Leveling (slot 31)
         set(new GUIClickableItem(31) {
             @Override
             public void run(InventoryPreClickEvent e, Player player) {
@@ -287,15 +287,15 @@ public class ProfileGUI extends InventoryGUI {
                 int progressPercent = (int) (progress * 100);
 
                 return ItemStackCreator.getStack(
-                        "<green>Ascent Leveling",
+                        "<green>Hypixel Leveling",
                         Material.BREWING_STAND, 1,
                         "<gray>Playing games and completing quests",
-                        "<gray>will reward you with <dark_aqua>Ascent",
+                        "<gray>will reward you with <dark_aqua>Hypixel",
                         "<dark_aqua>Experience<gray>, which is required to",
                         "<gray>level up and acquire new perks and",
                         "<gray>rewards!",
                         "",
-                        "<dark_aqua>Ascent Level <green>" + level + " <dark_aqua>" + progressBar + " <dark_aqua>" + progressPercent + "%",
+                        "<dark_aqua>Hypixel Level <green>" + level + " <dark_aqua>" + progressBar + " <dark_aqua>" + progressPercent + "%",
                         "",
                         "<gray>Experience until next level: <dark_aqua>" + StringUtility.commaify(xpNeeded),
                         "",
@@ -317,7 +317,7 @@ public class ProfileGUI extends InventoryGUI {
                         "<green>Quests and Challenges",
                         Material.ENCHANTED_BOOK, 1,
                         "<gray>Completing quests and challenges",
-                        "<gray>will reward you with <gold>Coins<gray>, <dark_aqua>Ascent",
+                        "<gray>will reward you with <gold>Coins<gray>, <dark_aqua>Hypixel",
                         "<dark_aqua>Experience <gray>and more!",
                         "",
                         "<gray>You can complete a maximum of <green>15 ",
@@ -399,7 +399,7 @@ public class ProfileGUI extends InventoryGUI {
             @Override
             public ItemStack.Builder getItem(Player p) {
                 return ItemStackCreator.getStack(
-                        "<green>Ascent Store",
+                        "<green>Hypixel Store",
                         Material.GOLD_INGOT, 1,
                         "<gray>View the Store from right",
                         "<gray>here in-game!",

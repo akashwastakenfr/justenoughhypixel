@@ -16,7 +16,7 @@ public record AscentStoreNPC(Instance instance) implements NpcDefinition {
 
     @Override
     public String name() {
-        return "<aqua>Ascent Store</aqua>";
+        return "<aqua>Hypixel Store</aqua>";
     }
 
     @Override
@@ -35,7 +35,7 @@ public record AscentStoreNPC(Instance instance) implements NpcDefinition {
     @Override
     public String[] holograms() {
         return new String[] {
-                "<aqua>Ascent Store</aqua>",
+                "<aqua>Hypixel Store</aqua>",
                 "<yellow><bold>RIGHT CLICK</bold>"
         };
     }

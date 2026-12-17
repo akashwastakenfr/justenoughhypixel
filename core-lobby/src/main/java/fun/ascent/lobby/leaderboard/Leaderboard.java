@@ -60,7 +60,7 @@ public class Leaderboard {
         List<Document> topPlayers = PlayerRepository.getTopPlayers(category.field(), 10);
         
         List<String> lines = new ArrayList<>();
-        lines.add("<aqua>Top Ascent Players</aqua>");
+        lines.add("<aqua>Top Hypixel Players</aqua>");
         lines.add(category.color() + category.name() + "</" + category.color().replace("<", "").replace(">", "") + ">");
         lines.add("");
 

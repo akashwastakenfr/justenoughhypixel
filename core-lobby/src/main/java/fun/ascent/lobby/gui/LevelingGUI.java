@@ -31,7 +31,7 @@ public class LevelingGUI extends InventoryGUI {
     private int page = 0;
 
     public LevelingGUI() {
-        super("Ascent Leveling", InventoryType.CHEST_6_ROW);
+        super("Hypixel Leveling", InventoryType.CHEST_6_ROW);
     }
 
     @Override
@@ -111,7 +111,7 @@ public class LevelingGUI extends InventoryGUI {
                 if (currentLevel >= 100) {
                     player.sendMessage(StringUtility.text("<gold>Veteran Rewards coming soon!"));
                 } else {
-                    player.sendMessage(StringUtility.text("<red>You must be Ascent Level 100 or higher!"));
+                    player.sendMessage(StringUtility.text("<red>You must be Hypixel Level 100 or higher!"));
                 }
             }
 
@@ -124,7 +124,7 @@ public class LevelingGUI extends InventoryGUI {
                         "<gray>Rewards for the most dedicated",
                         "<gray>players!",
                         "",
-                        canAccess ? "<yellow>Click to view!" : "<red>You must be Ascent Level 100 or",
+                        canAccess ? "<yellow>Click to view!" : "<red>You must be Hypixel Level 100 or",
                         canAccess ? "" : "<red>higher to access this menu!"
                 );
             }
@@ -143,7 +143,7 @@ public class LevelingGUI extends InventoryGUI {
             }
         });
 
-        // ── Ascent Leveling Info (slot 49) ──────────────────────────────
+        // ── Hypixel Leveling Info (slot 49) ──────────────────────────────
         set(new GUIItem(49) {
             @Override
             public ItemStack.Builder getItem(Player p) {
@@ -151,15 +151,15 @@ public class LevelingGUI extends InventoryGUI {
                 int progressPercent = (int) (progress * 100);
 
                 return ItemStackCreator.getStack(
-                        "<green>Ascent Leveling",
+                        "<green>Hypixel Leveling",
                         Material.BREWING_STAND, 1,
                         "<gray>Playing games and completing quests",
-                        "<gray>will reward you with <dark_aqua>Ascent",
+                        "<gray>will reward you with <dark_aqua>Hypixel",
                         "<dark_aqua>Experience<gray>, which is required to",
                         "<gray>level up and acquire new perks and",
                         "<gray>rewards!",
                         "",
-                        "<dark_aqua>Ascent Level <green>" + currentLevel + " <dark_aqua>" + progressBar + " <dark_aqua>" + progressPercent + "%",
+                        "<dark_aqua>Hypixel Level <green>" + currentLevel + " <dark_aqua>" + progressBar + " <dark_aqua>" + progressPercent + "%",
                         "",
                         "<gray>Experience until next level: <dark_aqua>" + StringUtility.commaify(xpNeeded)
                 );
@@ -179,7 +179,7 @@ public class LevelingGUI extends InventoryGUI {
                         "<green>Quest Log",
                         Material.ENCHANTED_BOOK, 1,
                         "<gray>Completing quests will reward you",
-                        "<gray>with <gold>Coins<gray>, <dark_aqua>Ascent Experience <gray>and",
+                        "<gray>with <gold>Coins<gray>, <dark_aqua>Hypixel Experience <gray>and",
                         "<gray>more!",
                         "",
                         "<gray>Talk to <aqua>Quest Masters <gray>located in",
@@ -246,7 +246,7 @@ public class LevelingGUI extends InventoryGUI {
                 }
 
                 return ItemStackCreator.getStack(
-                        nameColor + "Ascent Level Reward " + level,
+                        nameColor + "Hypixel Level Reward " + level,
                         claimed ? Material.MINECART : Material.CHEST_MINECART,
                         1,
                         lore.toArray(new String[0])

@@ -30,20 +30,21 @@ public class LobbyScoreboard {
     private static final long FRIEND_CACHE_MS = 10_000;
 
     private static final String[] TITLE_ANIMATION = {
-            "<yellow><bold>ASCENT",
-            "<yellow><bold>ASCENT",
-            "<yellow><bold>ASCENT",
-            "<yellow><bold>ASCENT",
-            "<yellow><bold>ASCENT",
-            "<white><bold>A<yellow><bold>SCENT",
-            "<yellow><bold>A<white><bold>S<yellow><bold>CENT",
-            "<yellow><bold>AS<white><bold>C<yellow><bold>ENT",
-            "<yellow><bold>ASC<white><bold>E<yellow><bold>NT",
-            "<yellow><bold>ASCE<white><bold>N<yellow><bold>T",
-            "<yellow><bold>ASCEN<white><bold>T",
-            "<yellow><bold>ASCENT",
-            "<yellow><bold>ASCENT",
-            "<yellow><bold>ASCENT"
+            "<yellow><bold>HYPIXEL",
+            "<yellow><bold>HYPIXEL",
+            "<yellow><bold>HYPIXEL",
+            "<yellow><bold>HYPIXEL",
+            "<yellow><bold>HYPIXEL",
+            "<white><bold>H</bold></white><yellow><bold>YPIXEL",
+            "<yellow><bold>H</bold></yellow><white><bold>Y</bold></white><yellow><bold>PIXEL",
+            "<yellow><bold>HY</bold></yellow><white><bold>P</bold></white><yellow><bold>IXEL",
+            "<yellow><bold>HYP</bold></yellow><white><bold>I</bold></white><yellow><bold>XEL",
+            "<yellow><bold>HYPI</bold></yellow><white><bold>X</bold></white><yellow><bold>EL",
+            "<yellow><bold>HYPIX</bold></yellow><white><bold>E</bold></white><yellow><bold>L",
+            "<yellow><bold>HYPIXE</bold></yellow><white><bold>L</bold></white>",
+            "<yellow><bold>HYPIXEL",
+            "<yellow><bold>HYPIXEL",
+            "<yellow><bold>HYPIXEL"
     };
 
     public LobbyScoreboard(Player player) {
@@ -70,7 +71,7 @@ public class LobbyScoreboard {
             renderedLines.add("<white>Rank: " + cleanPrefix);
         }
         renderedLines.add("<white>Achievements: <yellow>" + UserManager.getUser(player.getUuid()).getAchievementPoints());
-        renderedLines.add("<white>Ascent Level: <aqua>" + UserManager.getUser(player.getUuid()).getLevel());
+        renderedLines.add("<white>Hypixel Level: <aqua>" + UserManager.getUser(player.getUuid()).getLevel());
         renderedLines.add(" ");
         renderedLines.add("<white>Lobby: <green>1");
         renderedLines.add("<white>Players: <green>" + MinecraftServer.getConnectionManager().getOnlinePlayers().size());
@@ -90,7 +91,7 @@ public class LobbyScoreboard {
         renderedLines.add("<white>Friends Online: <green>" + friendsOnline);
         renderedLines.add("<white>Guild Online: <gray>No guild!");
         renderedLines.add("   ");
-        renderedLines.add("<yellow>play.ascent.fun");
+        renderedLines.add("<yellow>mc.hypixel.fun");
 
         int score = renderedLines.size();
 

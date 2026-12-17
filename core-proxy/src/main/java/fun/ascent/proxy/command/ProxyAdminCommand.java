@@ -42,7 +42,7 @@ public final class ProxyAdminCommand implements SimpleCommand {
 
         if (args[0].equalsIgnoreCase("reload")) {
             plugin.reload();
-            invocation.source().sendMessage(text("<green>Ascent proxy config reloaded. Restart the proxy to apply command alias changes."));
+            invocation.source().sendMessage(text("<green>Hypixel proxy config reloaded. Restart the proxy to apply command alias changes."));
             return;
         }
 
@@ -59,7 +59,7 @@ public final class ProxyAdminCommand implements SimpleCommand {
 
     private void sendServers(Invocation invocation) {
         List<Component> lines = new ArrayList<>();
-        lines.add(text("<gold>Ascent servers:"));
+        lines.add(text("<gold>Hypixel servers:"));
         lines.add(text("<gray>Default: <yellow>" + escapeMiniMessage(plugin.config().defaultServer())));
 
         for (ProxyRoute route : plugin.config().routes()) {

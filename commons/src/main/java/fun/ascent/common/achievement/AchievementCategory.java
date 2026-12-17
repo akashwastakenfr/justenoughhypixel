@@ -7,7 +7,7 @@ import net.minestom.server.item.Material;
 public enum AchievementCategory {
 
     GENERAL("General", Material.GRASS_BLOCK, new AchievementDef[]{
-            new AchievementDef("Achievement Get! Ascent Server!", "Join the server for the first time.", 5),
+            new AchievementDef("Achievement Get! Hypixel Server!", "Join the server for the first time.", 5),
             new AchievementDef("Let the world hear your voice!", "Use chat for the first time.", 5),
             new AchievementDef("First Friend", "Add your first friend.", 5),
             new AchievementDef("Social Butterfly", "Have 10 friends.", 10),

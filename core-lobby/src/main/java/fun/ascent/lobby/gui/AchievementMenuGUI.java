@@ -100,7 +100,7 @@ public class AchievementMenuGUI extends InventoryGUI {
             @Override
             public ItemStack.Builder getItem(Player p) {
                 return ItemStackCreator.getStack(
-                        "<green>Ascent Achievements Completion",
+                        "<green>Hypixel Achievements Completion",
                         Material.DIAMOND, 1,
                         "<gray>Player: " + player.getUsername(),
                         "<gray>Unlocked: <aqua>" + totalUnlocked + "<gray>/<aqua>" + totalAchievements + " <dark_gray>(" + (int) unlockedPercent + "%)",

@@ -15,7 +15,7 @@ public class LeaderboardManager {
     public void init(Instance instance) {
         // Define categories
         List<Leaderboard.Category> playerCategories = List.of(
-                new Leaderboard.Category("Ascent Level", "profile.level", "<gold>", 
+                new Leaderboard.Category("Hypixel Level", "profile.level", "<gold>", 
                         val -> val == null ? "1" : String.valueOf(val)),
                 new Leaderboard.Category("Achievement Points", "achievements.points", "<yellow>", 
                         val -> val == null ? "0" : String.valueOf(val)),
@@ -44,7 +44,7 @@ public class LeaderboardManager {
         rightLB.spawn();
         leaderboards.add(rightLB);
 
-        // Left Wall (Ascent Level)
+        // Left Wall (Hypixel Level)
         Leaderboard leftLB = new Leaderboard("levels", instance, 
                 new Pos(-31, 93, 49.5, 90, 0), 
                 null, playerCategories, false);
