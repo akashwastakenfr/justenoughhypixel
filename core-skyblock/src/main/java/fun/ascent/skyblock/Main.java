@@ -78,6 +78,7 @@ public class Main {
         ProfileListener.register(MinecraftServer.getGlobalEventHandler());
         IslandSystemListener.register(MinecraftServer.getGlobalEventHandler());
         InventoryGUIListener.register(MinecraftServer.getGlobalEventHandler());
+        fun.ascent.skyblock.brewing.BrewingManager.init();
         
         String serverType = System.getenv().getOrDefault("ASCENT_SERVER_TYPE", "HUB");
         if (serverType.equalsIgnoreCase("ISLAND")) {

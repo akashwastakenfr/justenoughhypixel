@@ -3,6 +3,7 @@ package fun.ascent.skyblock.player;
 import fun.ascent.database.PlayerRepository;
 import fun.ascent.skyblock.enchantment.EnchantmentNBT;
 import fun.ascent.skyblock.enchantment.EnchantmentRegistry;
+import fun.ascent.skyblock.enchantment.EnchantmentEffects;
 import fun.ascent.skyblock.hotm.HotmData;
 import fun.ascent.skyblock.player.actionbar.ActionBar;
 import fun.ascent.skyblock.player.actionbar.ActionBarManager;
@@ -49,6 +50,8 @@ public class SkyblockPlayer extends Player {
 
     private double currentHealth;
     private double currentMana;
+    private double currentAbsorption;
+    private double lastMaxAbsorption;
     private final PlayerShopData shoppingData = new PlayerShopData();
 
     private final Map<String, Map<Stats, Double>> statEffects = new HashMap<>();
@@ -57,6 +60,15 @@ public class SkyblockPlayer extends Player {
     private final Map<String, Long> abilityCooldowns = new HashMap<>();
     private boolean dungeonPausedOverride = false;
     private boolean etherwarpDisabled = false;
+    private boolean godPotionVanillaApplied = false;
+    private Double lastVanillaMaxHealth;
+    private Float lastVanillaHealth;
+    private Float lastVanillaAbsorption;
+    private static final String[] GOD_POTION_VANILLA_KEYS = {
+            "jump_boost", "night_vision", "water_breathing", "speed", "regeneration",
+            "strength", "resistance", "haste", "absorption"
+    };
+    private static final int[] GOD_POTION_VANILLA_AMPS = {3, 0, 5, 7, 8, 7, 7, 3, 7};
 
     public static final Tag<UUID> sbProfileID = Tag.UUID("profile_id");
     public static final Tag<Boolean> FIRST_TIME_JOIN_TAG = Tag.Boolean("first_time_join").defaultValue(false);
@@ -81,54 +93,95 @@ public class SkyblockPlayer extends Player {
 
     @Override
     public boolean damage(@NotNull Damage damage) {
-        return false;
+        if (isDead() || damage == null || damage.getAmount() <= 0) return false;
+        double max = maxStat(Stats.HEALTH);
+        if (max <= 0) return false;
+        // Vanilla damage is converted to SkyBlock health scale instead of being swallowed.
+        double skyblockDamage = damage.getAmount() * (max / 20.0);
+        removeHealth(skyblockDamage);
+        return true;
     }
 
     public void loadProfiles() {
         ProfileManager.loadProfilesForPlayer(this);
         String lastProfileId = PlayerRepository.getField(getUuid(), "skyblock.last_profile_id", null);
+        UUID target = null;
         if (lastProfileId != null) {
-            setActiveProfile(UUID.fromString(lastProfileId));
+            try {
+                target = UUID.fromString(lastProfileId);
+            } catch (Exception e) {
+                LOGGER.warn("Invalid last_profile_id '{}' for {}; falling back to first profile", lastProfileId, getUuid());
+                target = null;
+            }
+            if (target == null || !playerProfiles.containsKey(target)) {
+                target = null;
+                try {
+                    PlayerRepository.removeField(getUuid(), "skyblock.last_profile_id");
+                } catch (Exception ignored) {}
+            }
+        }
+        if (target != null) {
+            setActiveProfile(target);
         } else if (!playerProfiles.isEmpty()) {
             setActiveProfile(playerProfiles.keySet().iterator().next());
         }
     }
 
     public void addProfile(SkyblockProfile profile) {
-        System.out.println(profile.profileName + " : " + profile.profileID);
         playerProfiles.put(profile.profileID, profile);
     }
 
     public void setActiveProfile(UUID profileID) {
-        System.out.println(playerProfiles.size());
         SkyblockProfile target = playerProfiles.get(profileID);
-        if (target == null) return;
+        if (target == null) {
+            if (playerProfiles.isEmpty()) return;
+            target = playerProfiles.values().iterator().next();
+            profileID = target.profileID;
+        }
+        // Detach previous profile player from this player before switching.
+        if (this.activeProfileData != null) {
+            this.activeProfileData.skyblockPlayer = null;
+        }
+        if (this.activeProfile != null && this.activeProfile != target) {
+            for (ProfilePlayer old : this.activeProfile.profilePlayers) {
+                if (old.skyblockPlayer == this) old.skyblockPlayer = null;
+            }
+        }
+        this.activeProfileData = null;
         this.activeProfile = target;
-        System.out.println("UUID to Match: " + this.getUuid());
+
+        ProfilePlayer found = null;
         for (ProfilePlayer pp : target.profilePlayers) {
-            if (pp.playerUUID.equals(getUuid())) {
-                this.activeProfileData = pp;
-                this.activeProfileData.skyblockPlayer = this;
-
-                getInventory().clear();
-                setEquipment(EquipmentSlot.BOOTS, ItemStack.AIR);
-                setEquipment(EquipmentSlot.LEGGINGS, ItemStack.AIR);
-                setEquipment(EquipmentSlot.CHESTPLATE, ItemStack.AIR);
-                setEquipment(EquipmentSlot.HELMET, ItemStack.AIR);
-                setEquipment(EquipmentSlot.MAIN_HAND, ItemStack.AIR);
-                setEquipment(EquipmentSlot.OFF_HAND, ItemStack.AIR);
-
-                pp.getDataHandler().syncToPlayer(this);
-
-                System.out.println("Profile Set Correctly");
-                pp.ensureLevelStatRewards();
-                updatePlayer();
-                this.currentHealth = maxStat(Stats.HEALTH);
-                this.currentMana = maxMana();
+            if (pp.playerUUID != null && pp.playerUUID.equals(getUuid())) {
+                found = pp;
                 break;
             }
-            System.out.println("Not Right UUID: " + pp.playerUUID);
         }
+        if (found == null) {
+            LOGGER.warn("No ProfilePlayer entry for {} in profile {}", getUuid(), target.profileID);
+            return;
+        }
+        this.activeProfileData = found;
+        found.skyblockPlayer = this;
+
+        getInventory().clear();
+        setEquipment(EquipmentSlot.BOOTS, ItemStack.AIR);
+        setEquipment(EquipmentSlot.LEGGINGS, ItemStack.AIR);
+        setEquipment(EquipmentSlot.CHESTPLATE, ItemStack.AIR);
+        setEquipment(EquipmentSlot.HELMET, ItemStack.AIR);
+        setEquipment(EquipmentSlot.MAIN_HAND, ItemStack.AIR);
+        setEquipment(EquipmentSlot.OFF_HAND, ItemStack.AIR);
+
+        found.getDataHandler().syncToPlayer(this);
+        found.ensureLevelStatRewards();
+        updatePlayer();
+        this.currentHealth = maxStat(Stats.HEALTH);
+        this.currentMana = maxMana();
+        this.lastMaxAbsorption = 0;
+        this.currentAbsorption = playerStat(Stats.ABSORPTION);
+        this.lastMaxAbsorption = this.currentAbsorption;
+        syncVanillaHealth();
+
         setTag(sbProfileID, this.activeProfile.profileID);
         PlayerRepository.setField(getUuid(), "skyblock.last_profile_id", profileID.toString());
         this.activeProfile.claimInterest(this);
@@ -137,21 +190,127 @@ public class SkyblockPlayer extends Player {
     public void updatePlayer() {
         if (this.activeProfile == null || this.activeProfileData == null) return;
         this.activeProfileData.updateStats();
-        this.currentHealth = Math.min(currentHealth, maxStat(Stats.HEALTH));
-        this.currentMana = Math.min(currentMana, maxMana());
-        ActionBarManager.refreshDisplay(this);
+        double maxHp = maxStat(Stats.HEALTH);
+        double maxMana = maxMana();
+        this.currentHealth = Math.min(currentHealth, maxHp);
+        this.currentMana = Math.min(currentMana, maxMana);
+        // Absorption changes with effects/equipment: newly added max absorption fills the shield,
+        // removed max absorption clamps it.
+        double maxAbs = Math.max(0.0, playerStat(Stats.ABSORPTION));
+        if (maxAbs > lastMaxAbsorption) {
+            currentAbsorption += maxAbs - lastMaxAbsorption;
+        }
+        currentAbsorption = Math.max(0.0, Math.min(currentAbsorption, maxAbs));
+        lastMaxAbsorption = maxAbs;
+        syncVanillaHealth(maxHp);
+        ActionBarManager.refreshDisplay(this, maxHp, playerStat(Stats.DEFENSE), maxMana);
+    }
+
+    /** Hypixel dynamic heart count: 10 hearts below 125 HP up to 20 hearts at 1250+ HP. */
+    public static int heartsForMaxHealth(double maxHealth) {
+        if (maxHealth < 125) return 10;
+        if (maxHealth < 165) return 11;
+        if (maxHealth < 230) return 12;
+        if (maxHealth < 300) return 13;
+        if (maxHealth < 400) return 14;
+        if (maxHealth < 500) return 15;
+        if (maxHealth < 650) return 16;
+        if (maxHealth < 800) return 17;
+        if (maxHealth < 1000) return 18;
+        if (maxHealth < 1250) return 19;
+        return 20;
+    }
+
+    public static float vanillaMaxHealthFor(double maxHealth) {
+        return heartsForMaxHealth(maxHealth) * 2f;
+    }
+
+    /** Maps SkyBlock health onto vanilla health points based on dynamic heart count. */
+    public static float vanillaHealthFor(double current, double max) {
+        if (max <= 0) return 0f;
+        float vanillaMax = vanillaMaxHealthFor(max);
+        return (float) Math.max(0.0, Math.min(vanillaMax, (Math.max(0.0, current) / max) * vanillaMax));
+    }
+
+    /** Maps SkyBlock Absorption onto vanilla absorption hearts (0..vanilla max). */
+    public static float vanillaAbsorptionFor(double absorption, double max) {
+        if (max <= 0) return 0f;
+        float vanillaMax = vanillaMaxHealthFor(max);
+        return (float) Math.max(0.0, Math.min(vanillaMax, (Math.max(0.0, absorption) / max) * vanillaMax));
+    }
+
+    /** Keeps vanilla MAX_HEALTH, hearts and absorption in sync with SkyBlock current/max health. */
+    public void syncVanillaHealth() {
+        if (this.activeProfileData == null) return;
+        syncVanillaHealth(maxStat(Stats.HEALTH));
+    }
+
+    private void syncVanillaHealth(double max) {
+        if (this.activeProfileData == null) return;
+        // Profile loading runs during configuration/login before the player has an instance/connection state.
+        if (!isOnline() || getInstance() == null) return;
+        double current = Math.min(currentHealth, max);
+        double vanillaMax = vanillaMaxHealthFor(max);
+        var maxHealthAttr = getAttribute(net.minestom.server.entity.attribute.Attribute.MAX_HEALTH);
+        if (maxHealthAttr != null && (lastVanillaMaxHealth == null || Math.abs(lastVanillaMaxHealth - vanillaMax) > 1e-6)) {
+            maxHealthAttr.setBaseValue(vanillaMax);
+            lastVanillaMaxHealth = vanillaMax;
+        }
+        float health = vanillaHealthFor(current, max);
+        if (lastVanillaHealth == null || Float.compare(lastVanillaHealth, health) != 0) {
+            setHealth(health);
+            lastVanillaHealth = health;
+        }
+        float absorption = vanillaAbsorptionFor(currentAbsorption, max);
+        if (lastVanillaAbsorption == null || Float.compare(lastVanillaAbsorption, absorption) != 0) {
+            setAdditionalHearts(absorption);
+            lastVanillaAbsorption = absorption;
+        }
     }
 
     public void addHealth(double amount) {
+        if (amount <= 0) return;
         currentHealth = Math.min(currentHealth + amount, maxStat(Stats.HEALTH));
+        syncVanillaHealth();
+        ActionBarManager.refreshDisplay(this);
+    }
+
+    /**
+     * Self-healing from abilities/enchants: multiplied by Vitality and Mending
+     * (both base 100 => x1). Natural regeneration applies Vitality separately.
+     */
+    public void addHealing(double baseAmount) {
+        if (baseAmount <= 0) return;
+        double vitality = Math.max(0.0, playerStat(Stats.VITALITY)) / 100.0;
+        double mending = Math.max(0.0, playerStat(Stats.MENDING)) / 100.0;
+        addHealth(baseAmount * vitality * mending);
+    }
+
+    public void setAbsorptionShield(double amount) {
+        double maxAbs = Math.max(0.0, playerStat(Stats.ABSORPTION));
+        currentAbsorption = Math.max(0.0, Math.min(amount, maxAbs));
+        lastMaxAbsorption = maxAbs;
+        syncVanillaHealth();
+        ActionBarManager.refreshDisplay(this);
     }
 
     public boolean removeHealth(double amount) {
-        currentHealth = Math.max(0, currentHealth - amount);
+        if (amount <= 0) return false;
+        double remaining = amount;
+        if (currentAbsorption > 0) {
+            double absorbed = Math.min(currentAbsorption, remaining);
+            currentAbsorption -= absorbed;
+            remaining -= absorbed;
+        }
+        if (remaining > 0) {
+            currentHealth = Math.max(0, currentHealth - remaining);
+        }
         if (currentHealth <= 0) {
             kill();
             return true;
         }
+        syncVanillaHealth();
+        ActionBarManager.refreshDisplay(this);
         return false;
     }
 
@@ -159,6 +318,9 @@ public class SkyblockPlayer extends Player {
     public void kill() {
         this.currentHealth = maxStat(Stats.HEALTH);
         this.currentMana = maxMana();
+        this.currentAbsorption = Math.max(0.0, playerStat(Stats.ABSORPTION));
+        this.lastMaxAbsorption = this.currentAbsorption;
+        syncVanillaHealth();
 
         Pos respawnPos = getRespawnPoint();
 
@@ -177,9 +339,11 @@ public class SkyblockPlayer extends Player {
             if (!hasActiveCookie) {
                 double coins = activeProfileData.playerCoins;
                 if (coins > 0) {
-                    double lost = coins / 2.0;
+                    double bankSaved = EnchantmentEffects.bankSavePercent(this);
+                    double lost = (coins / 2.0) * (1.0 - bankSaved);
                     removeCoins(lost);
-                    sendMessage("§cYou died and lost " + String.format("%,.1f", lost) + " coins!");
+                    sendMessage("§cYou died and lost " + String.format("%,.1f", lost) + " coins!"
+                            + (bankSaved > 0 ? " §6(Bank §7saved " + Math.round(bankSaved * 100) + "%§6)" : ""));
                 }
             } else {
                 sendMessage("§aSaved by Booster Cookie! Kept all your coins!");
@@ -246,7 +410,7 @@ public class SkyblockPlayer extends Player {
                 if (stat == Stats.HEALTH) {
                     int growthLevel = EnchantmentNBT.getEnchantmentLevel(
                             armorPiece, EnchantmentRegistry.GROWTH);
-                    bonus += growthLevel * 15.0;
+                    bonus += EnchantmentEffects.growthHealth(growthLevel);
                 }
                 if (stat == Stats.DEFENSE) {
                     int protLevel = EnchantmentNBT.getEnchantmentLevel(
@@ -265,9 +429,13 @@ public class SkyblockPlayer extends Player {
                     bonus += EnchantmentNBT.getEnchantmentLevel(
                             armorPiece, EnchantmentRegistry.SUGAR_RUSH) * 2.0;
                 }
-                if (stat == Stats.INTELLIGENCE && slot == EquipmentSlot.HELMET) {
+                if (stat == Stats.INTELLIGENCE) {
+                    if (slot == EquipmentSlot.HELMET) {
+                        bonus += EnchantmentNBT.getEnchantmentLevel(
+                                armorPiece, EnchantmentRegistry.BIG_BRAIN) * 5.0;
+                    }
                     bonus += EnchantmentNBT.getEnchantmentLevel(
-                            armorPiece, EnchantmentRegistry.BIG_BRAIN) * 5.0;
+                            armorPiece, EnchantmentRegistry.WISDOM) * 100.0;
                 }
             }
         }
@@ -294,6 +462,8 @@ public class SkyblockPlayer extends Player {
         if ("god_potion".equals(effectId)) {
             if (!isDungeonPaused()) {
                 applyGodPotionVanillaEffects(durationSeconds);
+            } else {
+                clearGodPotionVanillaEffects();
             }
             try {
                 PlayerRepository.setField(getUuid(), "skyblock.god_potion_expires", expiry);
@@ -314,11 +484,9 @@ public class SkyblockPlayer extends Player {
     private void removeEffect(String effectId) {
         statEffects.remove(effectId);
         effectExpiries.remove(effectId);
-        Task task = effectTasks.remove(effectId);
-        if (task != null && "god_potion".equals(effectId) && !isDungeonPaused()) {
-            // called from task ticker; don't cancel self there — only explicit clears cancel
-        }
+        effectTasks.remove(effectId);
         if ("god_potion".equals(effectId)) {
+            clearGodPotionVanillaEffects();
             try {
                 PlayerRepository.removeField(getUuid(), "skyblock.god_potion_expires");
             } catch (Exception ignored) {}
@@ -333,11 +501,24 @@ public class SkyblockPlayer extends Player {
         statEffects.remove(effectId);
         effectExpiries.remove(effectId);
         if ("god_potion".equals(effectId)) {
+            clearGodPotionVanillaEffects();
             try {
                 PlayerRepository.removeField(getUuid(), "skyblock.god_potion_expires");
             } catch (Exception ignored) {}
         }
         updatePlayer();
+    }
+
+    /** Cancels all scheduled effect tickers (called on disconnect/server switch to prevent leaks). */
+    public void cancelEffectTasks() {
+        for (Task task : effectTasks.values()) {
+            if (task != null) {
+                try {
+                    task.cancel();
+                } catch (Exception ignored) {}
+            }
+        }
+        effectTasks.clear();
     }
 
     /**
@@ -347,15 +528,24 @@ public class SkyblockPlayer extends Player {
      */
     private void scheduleGodPotionTicker(String effectId) {
         final long[] lastPersist = {0L};
+        final long[] lastTick = {System.currentTimeMillis()};
         Task task = MinecraftServer.getSchedulerManager().submitTask(() -> {
+            long now = System.currentTimeMillis();
+            long delta = Math.max(0L, now - lastTick[0]);
+            lastTick[0] = now;
             if (!"god_potion".equals(effectId) || !statEffects.containsKey(effectId)) {
                 return TaskSchedule.stop();
             }
             long expiry = effectExpiries.getOrDefault(effectId, 0L);
-            if (isDungeonPaused()) {
-                long newExpiry = expiry + 1000L;
+            boolean paused = isDungeonPaused();
+            // Hypixel: timer is frozen (effect stays active) on Private Island;
+            // in The Catacombs both the timer and the effect are suspended.
+            boolean freezeTimer = paused || isInPrivateIsland();
+            syncGodPotionVanillaPause(paused);
+            if (freezeTimer) {
+                // Wall-clock delta avoids drift when scheduler ticks are late/fast.
+                long newExpiry = expiry + delta;
                 effectExpiries.put(effectId, newExpiry);
-                long now = System.currentTimeMillis();
                 if (now - lastPersist[0] >= 5000L) {
                     lastPersist[0] = now;
                     try {
@@ -364,7 +554,7 @@ public class SkyblockPlayer extends Player {
                 }
                 return TaskSchedule.seconds(1);
             }
-            if (System.currentTimeMillis() >= expiry) {
+            if (now >= expiry) {
                 removeEffect(effectId);
                 return TaskSchedule.stop();
             }
@@ -387,6 +577,16 @@ public class SkyblockPlayer extends Player {
         return worldId != null && worldId.startsWith("dungeon_") && !worldId.equals("dungeon_hub");
     }
 
+    /** True on a Private Island server/world: God Potion stays active but its timer is frozen. */
+    public boolean isInPrivateIsland() {
+        String serverType = System.getenv().getOrDefault("ASCENT_SERVER_TYPE", "HUB");
+        if (serverType.equalsIgnoreCase("ISLAND")) return true;
+        var instance = getInstance();
+        if (instance == null) return false;
+        String worldId = instance.getTag(WorldHandler.worldID);
+        return worldId != null && (worldId.equals("island") || worldId.startsWith("island_") || worldId.startsWith("private_island"));
+    }
+
     /** True in the Dungeon Hub lobby world (God Potion must stay active there). */
     public boolean isInDungeonHub() {
         String serverType = System.getenv().getOrDefault("ASCENT_SERVER_TYPE", "HUB");
@@ -407,11 +607,12 @@ public class SkyblockPlayer extends Player {
 
     public void setDungeonPaused(boolean paused) {
         this.dungeonPausedOverride = paused;
-        updatePlayer();
+        refreshForDungeon();
     }
 
-    /** Re-evaluates God Potion suspension and refreshes stats/ActionBar. */
+    /** Re-evaluates God Potion suspension, vanilla effects, stats and ActionBar. */
     public void refreshForDungeon() {
+        syncGodPotionVanillaPause(isDungeonPaused());
         updatePlayer();
     }
 
@@ -447,15 +648,43 @@ public class SkyblockPlayer extends Player {
 
     private void applyGodPotionVanillaEffects(int durationSeconds) {
         int ticks = Math.max(20, Math.min(durationSeconds, 192 * 60 * 60) * 20);
-        addPotionEffect("jump_boost", ticks, 3);      // Jump Boost IV
-        addPotionEffect("night_vision", ticks, 0);    // Night Vision
-        addPotionEffect("water_breathing", ticks, 5); // Water Breathing VI
-        addPotionEffect("speed", ticks, 7);           // Speed VIII
-        addPotionEffect("regeneration", ticks, 8);    // Regeneration IX
-        addPotionEffect("strength", ticks, 7);        // Strength VIII
-        addPotionEffect("resistance", ticks, 7);      // Resistance VIII
-        addPotionEffect("haste", ticks, 3);           // Haste IV
-        addPotionEffect("absorption", ticks, 7);      // Absorption VIII
+        for (int i = 0; i < GOD_POTION_VANILLA_KEYS.length; i++) {
+            addPotionEffect(GOD_POTION_VANILLA_KEYS[i], ticks, GOD_POTION_VANILLA_AMPS[i]);
+        }
+        godPotionVanillaApplied = true;
+    }
+
+    private void clearGodPotionVanillaEffects() {
+        if (!godPotionVanillaApplied) return;
+        for (String key : GOD_POTION_VANILLA_KEYS) {
+            var effect = potionEffect(key);
+            if (effect != null) {
+                try {
+                    removeEffect(effect);
+                } catch (Exception ignored) {}
+            }
+        }
+        godPotionVanillaApplied = false;
+    }
+
+    /** Removes vanilla God Potion effects inside The Catacombs and re-applies them on leave. */
+    private void syncGodPotionVanillaPause(boolean paused) {
+        if (!statEffects.containsKey("god_potion")) {
+            if (godPotionVanillaApplied) clearGodPotionVanillaEffects();
+            return;
+        }
+        long expiry = effectExpiries.getOrDefault("god_potion", 0L);
+        long remainingMs = expiry - System.currentTimeMillis();
+        if (remainingMs <= 0) {
+            if (godPotionVanillaApplied) clearGodPotionVanillaEffects();
+            return;
+        }
+        if (paused) {
+            if (godPotionVanillaApplied) clearGodPotionVanillaEffects();
+        } else if (!godPotionVanillaApplied) {
+            int remainingSeconds = (int) Math.max(1L, (remainingMs + 999L) / 1000L);
+            applyGodPotionVanillaEffects(remainingSeconds);
+        }
     }
 
     private void addPotionEffect(String key, int durationTicks, int amplifier) {

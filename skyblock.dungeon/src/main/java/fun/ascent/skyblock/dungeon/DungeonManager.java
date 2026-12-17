@@ -164,8 +164,15 @@ public class DungeonManager {
         }
 
         InstanceManager manager = MinecraftServer.getInstanceManager();
-        InstanceContainer container = manager.createInstanceContainer();
-        container.setChunkSupplier(LightingChunk::new);
+        InstanceContainer container;
+        try {
+            // Caves dimension has no skylight/ceiling, matching the Catacombs.
+            container = manager.createInstanceContainer(net.minestom.server.world.DimensionType.OVERWORLD_CAVES);
+            container.setChunkSupplier(LightingChunk::new);
+        } catch (Throwable t) {
+            container = manager.createInstanceContainer();
+            container.setChunkSupplier(LightingChunk::new);
+        }
         return container;
     }
 

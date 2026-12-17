@@ -62,7 +62,8 @@ public class Hyperion implements ItemDefinition {
 
         for (Entity entity : player.getInstance().getNearbyEntities(player.getPosition(), 6)) {
             if (entity instanceof SkyblockMobEntity mob && !mob.isRemoved()) {
-                mob.damage(new Damage(DamageType.MAGIC, player, player, player.getPosition(), 10000f));
+                float abilityHit = (float) fun.ascent.skyblock.player.combat.CombatCalculator.abilityDamage(player, 10000.0);
+                mob.damage(new Damage(DamageType.MAGIC, player, player, player.getPosition(), abilityHit));
             }
         }
     }

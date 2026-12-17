@@ -34,6 +34,7 @@ public final class CommandCatalog {
         commands.add(new SetXpCommand());
         commands.add(new XpCommand());
         commands.add(new HotmCommand());
+        commands.add(new CommissionsCommand());
         commands.add(new StatCommand());
         commands.add(new ClearCommand());
         commands.add(new ToggleDropAlertCommand());
@@ -47,6 +48,9 @@ public final class CommandCatalog {
         commands.add(new EnchantTableCommand());
         commands.add(new EnchantCommand());
         commands.add(new EffectsCommand());
+        commands.add(new BrewingCommand());
+        commands.add(new AccessoriesCommand());
+        commands.add(new PetsCommand());
         commands.add(new GuiCommand());
         commands.add(new MinionCommand());
         commands.add(new RecipesCommand());
@@ -64,6 +68,7 @@ public final class CommandCatalog {
         commands.add(new LobbyCommand());
 
         // Social / utility
+        commands.add(new AuctionCommand());
         commands.add(new TradeCommand());
         commands.add(new TradeAcceptCommand());
         commands.add(new SkinCommand());

@@ -130,9 +130,8 @@ final class BossArena {
         for (int y = WALL_Y0; y < ROOF_Y; y++) {
             for (int i = min; i <= max; i++) {
                 for (int thickness = 0; thickness <= 1; thickness++) {
-                    Block b = (y == WALL_Y0 || y == ROOF_Y - 1 || i == min) ? wallBlock : wallBlock;
                     boolean band = (y == WALL_Y0 + 3 || y == WALL_Y0 + 4);
-                    Block block = band ? wallAccent : b;
+                    Block block = band ? wallAccent : wallBlock;
                     // North / south walls
                     placeWall(instance, CENTER_X + i, y, CENTER_Z + min - thickness, block);
                     placeWall(instance, CENTER_X + i, y, CENTER_Z + max + thickness, block);

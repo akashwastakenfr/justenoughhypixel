@@ -25,6 +25,9 @@ import net.minestom.server.coordinate.BlockVec;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.EntityType;
+import net.minestom.server.entity.ItemEntity;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
 import net.minestom.server.event.player.PlayerBlockBreakEvent;
 import net.minestom.server.event.player.PlayerBlockInteractEvent;
 import net.minestom.server.instance.Chunk;
@@ -93,6 +96,9 @@ public class DungeonInstance {
     private boolean bloodEncounterStarted = false;
     private int witherKeys = 0;
     private int bloodKeys = 0;
+    // Sidebar/scoreboard counters (reflection contract: DungeonSidebarInfo).
+    private int secrets = 0;
+    private int puzzles = 0;
 
     // Dedicated boss arena + blood room portal (non-Entrance floors).
     private BossArena arena;
@@ -121,6 +127,8 @@ public class DungeonInstance {
     private final List<DungeonMob> bossMinions = new CopyOnWriteArrayList<>();
     private final List<Task> scheduledTasks = new CopyOnWriteArrayList<>();
     private final List<BlockVec> tempHazardBlocks = new CopyOnWriteArrayList<>();
+    private final List<DungeonOrb> lootOrbs = new CopyOnWriteArrayList<>();
+    private final EnumMap<Blessing, Integer> blessingStacks = new EnumMap<>(Blessing.class);
 
     private PendingSpawn bossSpawn;
     private DungeonMob bossMob;
@@ -139,12 +147,15 @@ public class DungeonInstance {
      * rectangular-floor generator API is used when available while remaining
      * compatible with the older square gridSize() generator.
      */
+    private int gridW = -1;
+    private int gridH = -1;
+
     private int gridWidth() {
-        return readGridDimension("width");
+        return gridW > 0 ? gridW : readGridDimension("width");
     }
 
     private int gridHeight() {
-        return readGridDimension("height");
+        return gridH > 0 ? gridH : readGridDimension("height");
     }
 
     private int readGridDimension(String methodName) {
@@ -162,6 +173,8 @@ public class DungeonInstance {
         Room[][] grid = generator.grid();
         int width = gridWidth();
         int height = gridHeight();
+        gridW = width;
+        gridH = height;
 
         // Batch preload ALL chunks needed for the entire dungeon grid
         preloadAllChunks(width, height);
@@ -175,9 +188,16 @@ public class DungeonInstance {
             arena.build(instance);
         }
 
-        // Invalidate all chunks and recalculate lighting
-        invalidateAllChunks(width, height);
-        LightingChunk.relight(instance, instance.getChunks());
+        // Fix lighting/markers after paste: strip spawn-room signs, remove door
+        // markers to air (not stone bricks) and add invisible light blocks.
+        clearSpawnRoomSigns();
+        placeRoomLights(grid, width, height);
+
+        // Invalidate + relight only this dungeon's grid/arena chunks.
+        List<Chunk> localChunks = invalidateAllChunks(width, height);
+        if (!localChunks.isEmpty()) {
+            LightingChunk.relight(instance, localChunks);
+        }
 
         collectSpawnPoints(grid, width, height);
         placeStartMort();
@@ -208,7 +228,7 @@ public class DungeonInstance {
         CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
     }
 
-    private void invalidateAllChunks(int width, int height) {
+    private List<Chunk> invalidateAllChunks(int width, int height) {
         int minX = GRID_ORIGIN_X - GAP;
         int maxX = GRID_ORIGIN_X + width * CELL_STRIDE + GAP;
         int minZ = GRID_ORIGIN_Z - GAP;
@@ -219,20 +239,29 @@ public class DungeonInstance {
         int minCZ = minZ >> 4;
         int maxCZ = maxZ >> 4;
 
+        List<Chunk> chunks = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
         for (int cx = minCX; cx <= maxCX; cx++) {
             for (int cz = minCZ; cz <= maxCZ; cz++) {
                 Chunk chunk = instance.getChunk(cx, cz);
-                if (chunk != null) chunk.invalidate();
+                if (chunk != null) {
+                    chunk.invalidate();
+                    if (seen.add((((long) cx) << 32) ^ (cz & 0xffffffffL))) chunks.add(chunk);
+                }
             }
         }
         if (arena != null) {
             for (int cx = arena.minChunkX(); cx <= arena.maxChunkX(); cx++) {
                 for (int cz = arena.minChunkZ(); cz <= arena.maxChunkZ(); cz++) {
                     Chunk chunk = instance.getChunk(cx, cz);
-                    if (chunk != null) chunk.invalidate();
+                    if (chunk != null) {
+                        chunk.invalidate();
+                        if (seen.add((((long) cx) << 32) ^ (cz & 0xffffffffL))) chunks.add(chunk);
+                    }
                 }
             }
         }
+        return chunks;
     }
 
     private void pasteRooms(Random random, Room[][] grid, int width, int height, RoomTemplateLoader templates) {
@@ -566,7 +595,71 @@ public class DungeonInstance {
         if (!instance.isChunkLoaded(mx >> 4, mz >> 4)) return;
         Block block = instance.getBlock(mx, MARKER_DETECT_Y, mz);
         if (isMarkerRequired(block) || isMarkerOptional(block)) {
-            instance.setBlock(mx, MARKER_DETECT_Y, mz, Block.STONE_BRICKS);
+            // Markers sit in the walkable doorway layer (y=67): they must become
+            // AIR, otherwise floating stone bricks block/ruin the doorways.
+            instance.setBlock(mx, MARKER_DETECT_Y, mz, Block.AIR);
+        }
+    }
+
+    /** Removes any signs (oak_sign/wall_sign/etc.) from the starting room. */
+    private void clearSpawnRoomSigns() {
+        Room spawn = generator.spawnRoom();
+        if (spawn == null) return;
+        GridPoint gp = spawn.position();
+        int cellX = GRID_ORIGIN_X + gp.x() * CELL_STRIDE;
+        int cellZ = GRID_ORIGIN_Z + gp.y() * CELL_STRIDE;
+        for (int x = cellX; x < cellX + ROOM_SIZE; x++) {
+            for (int z = cellZ; z < cellZ + ROOM_SIZE; z++) {
+                for (int y = FLOOR_Y - 1; y <= FLOOR_Y + 40; y++) {
+                    Block b = instance.getBlock(x, y, z);
+                    String key = b.key().value();
+                    if (key.contains("sign")) {
+                        instance.setBlock(x, y, z, Block.AIR);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Adds a few invisible ceiling light blocks (level 12) inside every room cell after paste. */
+    private void placeRoomLights(Room[][] grid, int width, int height) {
+        Block light;
+        try {
+            light = Block.LIGHT.withProperty("level", "12");
+        } catch (Throwable t) {
+            light = Block.LIGHT;
+        }
+        int[][] offsets = {{0, 0}, {6, 6}, {-6, 6}, {-6, -6}, {6, -6}};
+        for (int gx = 0; gx < width; gx++) {
+            for (int gy = 0; gy < height; gy++) {
+                Room room = grid[gx][gy];
+                if (room == null) continue;
+                int cellX = GRID_ORIGIN_X + gx * CELL_STRIDE;
+                int cellZ = GRID_ORIGIN_Z + gy * CELL_STRIDE;
+                int cx = cellX + ROOM_SIZE / 2;
+                int cz = cellZ + ROOM_SIZE / 2;
+                // 2-4 lights per cell depending on size/parity, always near the ceiling.
+                int lightsToPlace = 2 + Math.floorMod(gx + gy, 2);
+                if (room.type() == RoomType.NORMAL && generator.shapeHandlers().get(room) != null
+                        && generator.shapeHandlers().get(room).shape() != RoomShape.SINGLE) {
+                    lightsToPlace = 3;
+                }
+                int placed = 0;
+                for (int k = 0; k < offsets.length && placed < lightsToPlace; k++) {
+                    int[] off = offsets[(k + gx + gy) % offsets.length];
+                    int x = cx + off[0];
+                    int z = cz + off[1];
+                    if (x < cellX + 1 || x > cellX + ROOM_SIZE - 2 || z < cellZ + 1 || z > cellZ + ROOM_SIZE - 2) continue;
+                    // Highest air pocket in the upper room space (well above head height).
+                    for (int y = FLOOR_Y + 24; y >= FLOOR_Y + 6; y--) {
+                        if (instance.getBlock(x, y, z).isAir()) {
+                            instance.setBlock(x, y, z, light);
+                            placed++;
+                            break;
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -860,63 +953,86 @@ public class DungeonInstance {
             }
         }
 
-        // Second pass: place spawn points inside each room cell.
+        // Pre-cache all safe standing spots per room cell ONCE (no repeated
+        // 33-offset scans during spawning / room activation).
+        Map<Room, List<Pos>> cellSpots = new HashMap<>();
         for (int gx = 0; gx < width; gx++) {
             for (int gy = 0; gy < height; gy++) {
                 Room room = grid[gx][gy];
                 if (room == null) continue;
-                double cx = GRID_ORIGIN_X + gx * CELL_STRIDE + ROOM_SIZE / 2.0;
-                double cz = GRID_ORIGIN_Z + gy * CELL_STRIDE + ROOM_SIZE / 2.0;
-                Pos spot = findFloorSpot(cx, cz, 0);
-
-                if (room.type() == RoomType.SPAWN) {
-                    spawnRoomRef = room;
+                if (room.type() == RoomType.FAIRY || room.type() == RoomType.PUZZLE || room.type() == RoomType.TRAP) {
+                    cellSpots.put(room, Collections.emptyList());
                     continue;
                 }
-                if (room.type() == RoomType.BLOOD) {
+                double cx = GRID_ORIGIN_X + gx * CELL_STRIDE + ROOM_SIZE / 2.0;
+                double cz = GRID_ORIGIN_Z + gy * CELL_STRIDE + ROOM_SIZE / 2.0;
+                cellSpots.put(room, scanFloorSpots(cx, cz));
+            }
+        }
+
+        // Locate special rooms first (using the cached spot lists).
+        for (int gx = 0; gx < width; gx++) {
+            for (int gy = 0; gy < height; gy++) {
+                Room room = grid[gx][gy];
+                if (room == null) continue;
+                if (room.type() != RoomType.SPAWN && room.type() != RoomType.BLOOD) continue;
+                List<Pos> spots = cellSpots.getOrDefault(room, Collections.emptyList());
+                Pos spot = spots.isEmpty() ? null : spots.get(0);
+                if (room.type() == RoomType.SPAWN) {
+                    spawnRoomRef = room;
+                } else {
                     bloodRoomRef = room;
                     if (spot != null && bloodRoomPos == null) bloodRoomPos = spot;
                     if (floor == DungeonFloor.ENTRANCE && bossSpawn == null && spot != null) {
-                        bossSpawn = new PendingSpawn(spot, room.type(), null, room);
-                    }
-                    continue;
-                }
-                if (spot == null) continue;
-                if (room.type() == RoomType.FAIRY || room.type() == RoomType.PUZZLE || room.type() == RoomType.TRAP) {
-                    continue;
-                }
-
-                int seed = gx * 31 + gy * 17 + idx * 7;
-                List<PendingSpawn> list = new ArrayList<>();
-                if (room.type() == RoomType.MINIBOSS) {
-                    DungeonBalance.MobTemplate template = DungeonBalance.minibossFor(floor, seed);
-                    list.add(new PendingSpawn(spot, room.type(), template, room));
-                } else {
-                    int count = floor == DungeonFloor.ENTRANCE ? 1 : 2;
-                    for (int i = 0; i < count; i++) {
-                        DungeonBalance.MobTemplate template =
-                                templates[Math.floorMod(seed + i * 3, templates.length)];
-                        Pos pos;
-                        if (i == 0) {
-                            pos = spot;
-                        } else {
-                            pos = findFloorSpot(cx, cz, i + 1);
-                            if (pos == null || (Math.floor(pos.x()) == Math.floor(spot.x())
-                                    && Math.floor(pos.z()) == Math.floor(spot.z()))) {
-                                pos = findFloorSpot(cx + (i % 2 == 0 ? 3 : -3), cz + (i % 2 == 0 ? -3 : 3), i + 2);
-                            }
-                        }
-                        if (pos == null) continue;
-                        list.add(new PendingSpawn(pos, room.type(), template, room));
+                        bossSpawn = new PendingSpawn(spot, room.type(), null, room, false);
                     }
                 }
-                if (list.isEmpty()) continue;
-                cellSpawns.put(room, list);
-                Object logical = cellLogical.get(room);
-                RoomProgress prog = roomProgress.get(logical);
-                if (prog != null) prog.total += list.size();
-                totalNormals += list.size();
             }
+        }
+
+        // Second pass: spawn mobs per logical room based on room area:
+        // 1x1: 3-7, 1x2: 4-7 (+1 Master), 2x2/L: 6-10 (+1 Master).
+        for (RoomProgress prog : roomProgress.values()) {
+            if (prog.cells.isEmpty()) continue;
+            Room first = prog.cells.get(0);
+            RoomType type = first.type();
+            if (type != RoomType.NORMAL && type != RoomType.MINIBOSS) continue;
+            List<Pos> pool = new ArrayList<>();
+            Set<Long> poolSeen = new HashSet<>();
+            for (Room c : prog.cells) {
+                for (Pos p : cellSpots.getOrDefault(c, Collections.emptyList())) {
+                    if (poolSeen.add(spotKey(p))) pool.add(p);
+                }
+            }
+            if (pool.isEmpty()) continue;
+            Pos centerSpot = pool.get(0);
+            GridPoint fpos = first.position();
+            int seed = fpos.x() * 31 + fpos.y() * 17 + idx * 7;
+            int area = prog.cells.size();
+            List<PendingSpawn> list = new ArrayList<>();
+            if (type == RoomType.MINIBOSS) {
+                DungeonBalance.MobTemplate template = DungeonBalance.minibossFor(floor, seed);
+                list.add(new PendingSpawn(centerSpot, type, template, first, true));
+            } else {
+                int count;
+                if (area <= 1) count = 3 + Math.floorMod(seed, 5);       // 3..7
+                else if (area == 2) count = 4 + Math.floorMod(seed, 4);  // 4..7
+                else count = 6 + Math.floorMod(seed, 5);                 // 6..10
+                if (floor.isMasterMode() && area >= 2) count = Math.min(12, count + 1);
+                int take = Math.min(count, pool.size());
+                int start = Math.floorMod(seed, pool.size());
+                for (int i = 0; i < take; i++) {
+                    Pos p = pool.get((start + i) % pool.size());
+                    DungeonBalance.MobTemplate template =
+                            templates[Math.floorMod(seed + i * 3, templates.length)];
+                    boolean starred = (i % 3 != 0);
+                    list.add(new PendingSpawn(p, type, template, first, starred));
+                }
+            }
+            if (list.isEmpty()) continue;
+            cellSpawns.put(first, list);
+            prog.total += list.size();
+            totalNormals += list.size();
         }
         // Boss position: The Watcher stays in the Blood Room on Entrance; every
         // other floor uses the dedicated arena far away from the room grid.
@@ -924,41 +1040,13 @@ public class DungeonInstance {
             Pos arenaBossSpot = arena != null ? arena.bossSpawn() : null;
             if (arenaBossSpot == null) arenaBossSpot = bloodRoomPos;
             if (arenaBossSpot != null) {
-                bossSpawn = new PendingSpawn(arenaBossSpot, RoomType.BLOOD, null, bloodRoomRef);
+                bossSpawn = new PendingSpawn(arenaBossSpot, RoomType.BLOOD, null, bloodRoomRef, false);
             }
         }
         if (spawnRoomRef == null) spawnRoomRef = generator.spawnRoom();
         System.out.printf("[Dungeon] %s spawn plan: %d normal mobs, %d locked doors, boss=%s, arena=%s%n",
                 floor.shortName(), totalNormals, doors.stream().filter(d -> !d.open).count(),
                 bossSpawn != null ? "yes" : "no", arena != null ? "yes" : "no");
-    }
-
-    private void activateReachableFrom(Room start) {
-        if (start == null) return;
-        Deque<Room> queue = new ArrayDeque<>();
-        Set<Room> visited = new HashSet<>();
-        queue.add(start);
-        visited.add(start);
-        while (!queue.isEmpty()) {
-            Room room = queue.poll();
-            activateCell(room);
-            // Multi-cell shapes share one logical room; traverse from every cell
-            // of the shape so doors attached to any cell are reachable.
-            Object logical = cellLogical.get(room);
-            RoomProgress prog = logical != null ? roomProgress.get(logical) : null;
-            if (prog != null) {
-                for (Room cell : prog.cells) {
-                    if (visited.add(cell)) queue.add(cell);
-                }
-            }
-            for (DungeonDoor door : doors) {
-                if (!door.open) continue;
-                Room next = null;
-                if (door.roomA == room) next = door.roomB;
-                else if (door.roomB == room) next = door.roomA;
-                if (next != null && visited.add(next)) queue.add(next);
-            }
-        }
     }
 
     private void activateCell(Room cell) {
@@ -981,6 +1069,12 @@ public class DungeonInstance {
         }
     }
 
+    private static long spotKey(Pos pos) {
+        long bx = (long) Math.floor(pos.x());
+        long bz = (long) Math.floor(pos.z());
+        return (bx << 32) ^ (bz & 0xffffffffL);
+    }
+
     private void spawnNormalMob(PendingSpawn ps, RoomProgress prog) {
         if (destroyed || completed) return;
         DungeonBalance.MobTemplate t = ps.template;
@@ -992,18 +1086,25 @@ public class DungeonInstance {
             return;
         }
         boolean mini = ps.roomType == RoomType.MINIBOSS;
-        double health = DungeonBalance.mobHealth(floor, false) * (mini ? 2.6 : 1.0);
-        double damage = DungeonBalance.mobDamage(floor, false) * (mini ? 1.5 : 1.0);
+        // Starred elites (~2/3 of room mobs) vs regular mobs; minibosses are always starred.
+        boolean starred = mini || ps.starred;
+        double healthMult = mini ? 2.6 : (starred ? 1.25 : 0.85);
+        double damageMult = mini ? 1.5 : (starred ? 1.12 : 0.9);
+        double rewardMult = mini ? 2.5 : (starred ? 1.3 : 0.85);
+        // Larger rooms scale mob HP/damage by 5% per extra cell.
+        double areaScale = 1.0 + 0.05 * Math.max(0, (prog != null ? prog.cells.size() : 1) - 1);
+        double health = DungeonBalance.mobHealth(floor, false) * healthMult * areaScale;
+        double damage = DungeonBalance.mobDamage(floor, false) * damageMult * areaScale;
         int level = DungeonBalance.mobLevel(floor, false) + (mini ? 5 : 0);
-        String name = DungeonBalance.STAR + " " + t.name();
+        String name = (starred ? DungeonBalance.STAR + " " : "") + t.name();
         DungeonMob mob = new DungeonMob(
                 t.type(), name,
                 level,
                 health,
                 damage,
-                DungeonBalance.mobSpeed(floor) + (mini ? 4 : 0),
-                DungeonBalance.mobXp(floor, false) * (mini ? 2.5 : 1.0),
-                DungeonBalance.mobCoins(floor, false) * (mini ? 2.5 : 1.0),
+                DungeonBalance.mobSpeed(floor) + (mini ? 4 : 0) + (starred ? 2 : 0),
+                DungeonBalance.mobXp(floor, false) * rewardMult,
+                DungeonBalance.mobCoins(floor, false) * rewardMult,
                 mini ? 4 : 2,
                 categoryOf(t.category()),
                 false,
@@ -1029,24 +1130,248 @@ public class DungeonInstance {
         prog.cleared = true;
 
         DoorType keyType = prog.keyAwarded ? null : frontierKeyType(prog);
-        String keyLine = null;
+        if (keyType != null) prog.keyAwarded = true;
+
+        Pos orbSpot = roomCenterSpot(prog);
+        boolean hasPlayers = !onlineInInstance().isEmpty();
         if (keyType == DoorType.BLOOD) {
-            prog.keyAwarded = true;
-            bloodKeys++;
-            keyLine = "<red>A Blood Key was picked up!";
+            if (hasPlayers) spawnKeyOrb(OrbKind.BLOOD_KEY, orbSpot);
+            else bloodKeys++;
         } else if (keyType == DoorType.WITHER) {
-            prog.keyAwarded = true;
-            witherKeys++;
-            keyLine = "<yellow>A Wither Key was picked up!";
+            if (hasPlayers) spawnKeyOrb(OrbKind.WITHER_KEY, orbSpot);
+            else witherKeys++;
+        }
+        if (hasPlayers && orbSpot != null) {
+            // One random Blessing orb per cleared room (red ball, auto-picked up).
+            Blessing[] blessings = Blessing.values();
+            Blessing pick = blessings[new Random().nextInt(blessings.length)];
+            spawnOrbEntity(OrbKind.BLESSING, pick, orbSpot.add(2, 0, 0));
         }
 
-        for (SkyblockPlayer p : members.values()) {
-            if (!p.isOnline() || p.getInstance() != instance) continue;
-            p.sendMessage(text("<green>Room cleared!"));
-            if (keyLine != null) p.sendMessage(text(keyLine));
-            p.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.PLAYER, 0.6f, 1.2f));
+        // Hypixel has no "Room cleared!" chat line or pickup sound on clear;
+        // the sidebar cleared counter / key orb are the only feedback.
+        broadcastRoomStatus();
+    }
+
+    private Pos roomCenterSpot(RoomProgress prog) {
+        if (prog == null || prog.cells.isEmpty()) return spawnPosition();
+        Room first = prog.cells.get(0);
+        GridPoint gp = first.position();
+        double cx = GRID_ORIGIN_X + gp.x() * CELL_STRIDE + ROOM_SIZE / 2.0;
+        double cz = GRID_ORIGIN_Z + gp.y() * CELL_STRIDE + ROOM_SIZE / 2.0;
+        Pos spot = findFloorSpot(cx, cz, 0);
+        if (spot == null) spot = new Pos(cx, FLOOR_Y + 1, cz);
+        return spot;
+    }
+
+    // ── Blessing / Key orbs ───────────────────────────────────────────────
+
+    private enum OrbKind { WITHER_KEY, BLOOD_KEY, BLESSING }
+
+    /** Hypixel Catacombs blessings (4 core types; Time is quiz-only on F4+). */
+    private enum Blessing {
+        LIFE("Life", "<red>"),
+        POWER("Power", "<red>"),
+        STONE("Stone", "<green>"),
+        WISDOM("Wisdom", "<aqua>");
+
+        final String display;
+        final String color;
+
+        Blessing(String display, String color) {
+            this.display = display;
+            this.color = color;
+        }
+    }
+
+    private static final String BLESSING_EFFECT_ID = "dungeon_blessings";
+
+    private static final class DungeonOrb {
+        final OrbKind kind;
+        final Blessing blessing;
+        final Pos pos;
+        final ItemEntity entity;
+
+        DungeonOrb(OrbKind kind, Blessing blessing, Pos pos, ItemEntity entity) {
+            this.kind = kind;
+            this.blessing = blessing;
+            this.pos = pos;
+            this.entity = entity;
+        }
+    }
+
+    private void spawnKeyOrb(OrbKind kind, Pos base) {
+        if (base == null) return;
+        Pos orbPos = new Pos(Math.floor(base.x()) + 0.5, base.y() + 0.55, Math.floor(base.z()) + 0.5);
+        spawnOrbEntity(kind, null, orbPos);
+    }
+
+    private DungeonOrb spawnOrbEntity(OrbKind kind, Blessing blessing, Pos pos) {
+        Pos safe = ensureSpawnPos(pos, 1);
+        if (safe == null) safe = ensureSpawnPos(pos, 0);
+        if (safe == null) safe = new Pos(Math.floor(pos.x()) + 0.5, pos.y(), Math.floor(pos.z()) + 0.5);
+        Pos orbPos = new Pos(Math.floor(safe.x()) + 0.5, safe.y() + 0.55, Math.floor(safe.z()) + 0.5);
+        // Black/purple orb for Wither Key, red orb for Blood Key, red ball for Blessing.
+        Material material = kind == OrbKind.WITHER_KEY ? Material.ENDER_EYE
+                : (kind == OrbKind.BLOOD_KEY ? Material.FIRE_CHARGE : Material.MAGMA_CREAM);
+        ItemEntity item = new ItemEntity(ItemStack.of(material));
+        try {
+            item.setPickable(false);
+            item.setMergeable(false);
+            item.setPickupDelay(Duration.ofSeconds(3600));
+        } catch (Throwable ignored) {}
+        item.setInstance(instance, orbPos);
+        DungeonOrb orb = new DungeonOrb(kind, blessing, orbPos, item);
+        lootOrbs.add(orb);
+        return orb;
+    }
+
+    private void pickupLootOrbs() {
+        if (lootOrbs.isEmpty()) return;
+        List<SkyblockPlayer> players = onlineInInstance();
+        if (players.isEmpty()) return;
+        for (DungeonOrb orb : new ArrayList<>(lootOrbs)) {
+            if (!lootOrbs.contains(orb)) continue;
+            if (orb.entity != null && orb.entity.isRemoved()) {
+                lootOrbs.remove(orb);
+                continue;
+            }
+            for (SkyblockPlayer p : players) {
+                if (p.getPosition().distance(orb.pos) <= 2.2) {
+                    collectOrb(orb, p);
+                    break;
+                }
+            }
+        }
+    }
+
+    private void collectOrb(DungeonOrb orb, SkyblockPlayer picker) {
+        if (orb == null || !lootOrbs.remove(orb)) return;
+        if (orb.entity != null && !orb.entity.isRemoved()) {
+            try { orb.entity.remove(); } catch (Exception ignored) {}
+        }
+        if (orb.kind == OrbKind.WITHER_KEY) {
+            witherKeys++;
+            String who = picker != null ? picker.getUsername() : "A player";
+            for (SkyblockPlayer p : members.values()) {
+                if (p.isOnline()) p.sendMessage(text("<green>" + who + " has obtained Wither Key!"));
+            }
+        } else if (orb.kind == OrbKind.BLOOD_KEY) {
+            bloodKeys++;
+            String who = picker != null ? picker.getUsername() : "A player";
+            for (SkyblockPlayer p : members.values()) {
+                if (p.isOnline()) p.sendMessage(text("<green>" + who + " has obtained Blood Key!"));
+            }
+        } else if (orb.kind == OrbKind.BLESSING && orb.blessing != null) {
+            Blessing b = orb.blessing;
+            // Room-clear orbs are Level V; same-type levels add up.
+            blessingStacks.merge(b, 5, Integer::sum);
+            String who = picker != null ? picker.getUsername() : "A player";
+            for (SkyblockPlayer p : members.values()) {
+                if (!p.isOnline()) continue;
+                applyAllBlessings(p);
+                p.sendMessage(text("<green>" + who + " has obtained <gold>Blessing of " + b.display + " V<green>!"));
+            }
         }
         broadcastRoomStatus();
+    }
+
+    private static void addFlat(EnumMap<Stats, Double> map, Stats stat, double value) {
+        if (value == 0) return;
+        map.merge(stat, value, Double::sum);
+    }
+
+    private static void addPct(EnumMap<Stats, Double> map, Stats stat, double value) {
+        if (value == 0) return;
+        map.merge(stat, value, Double::sum);
+    }
+
+    /**
+     * Recomputes all stacking blessings for one player:
+     * Life  +3% Health & Health Regen / level
+     * Power +2% Str & CritDmg, +4 flat Str & CritDmg / level
+     * Stone +2% Defense, +4 flat Def & +6 flat Damage / level
+     * Wisdom +2% Int & Speed, +4 flat Int & Speed / level
+     * F3+ (incl. Master) multiplies all blessing values by 1.2.
+     * Combined formula: bonus = flat + (base + flat) * pct.
+     */
+    private void applyAllBlessings(SkyblockPlayer p) {
+        if (p == null || !p.isOnline()) return;
+        try {
+            p.clearEffect(BLESSING_EFFECT_ID);
+            try { p.refreshForDungeon(); } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {}
+        int life = blessingStacks.getOrDefault(Blessing.LIFE, 0);
+        int power = blessingStacks.getOrDefault(Blessing.POWER, 0);
+        int stone = blessingStacks.getOrDefault(Blessing.STONE, 0);
+        int wisdom = blessingStacks.getOrDefault(Blessing.WISDOM, 0);
+        if (life == 0 && power == 0 && stone == 0 && wisdom == 0) return;
+
+        double mult = DungeonBalance.index(floor) >= 3 ? 1.2 : 1.0;
+        EnumMap<Stats, Double> flats = new EnumMap<>(Stats.class);
+        EnumMap<Stats, Double> pcts = new EnumMap<>(Stats.class);
+        // Life
+        addPct(pcts, Stats.HEALTH, 0.03 * life);
+        addPct(pcts, Stats.HEALTH_REGEN, 0.03 * life);
+        // Power
+        addFlat(flats, Stats.STRENGTH, 4 * power);
+        addPct(pcts, Stats.STRENGTH, 0.02 * power);
+        addFlat(flats, Stats.CRITICAL_DAMAGE, 4 * power);
+        addPct(pcts, Stats.CRITICAL_DAMAGE, 0.02 * power);
+        // Stone
+        addFlat(flats, Stats.DEFENSE, 4 * stone);
+        addPct(pcts, Stats.DEFENSE, 0.02 * stone);
+        addFlat(flats, Stats.DAMAGE, 6 * stone);
+        // Wisdom
+        addFlat(flats, Stats.INTELLIGENCE, 4 * wisdom);
+        addPct(pcts, Stats.INTELLIGENCE, 0.02 * wisdom);
+        addFlat(flats, Stats.SPEED, 4 * wisdom);
+        addPct(pcts, Stats.SPEED, 0.02 * wisdom);
+
+        EnumMap<Stats, Double> bonuses = new EnumMap<>(Stats.class);
+        Set<Stats> affected = new HashSet<>();
+        affected.addAll(flats.keySet());
+        affected.addAll(pcts.keySet());
+        for (Stats stat : affected) {
+            double flat = flats.getOrDefault(stat, 0.0) * mult;
+            double pct = pcts.getOrDefault(stat, 0.0) * mult;
+            double base = 0.0;
+            try { base = Math.max(0.0, p.playerStat(stat)); } catch (Throwable ignored) {}
+            double bonus = flat + (base + flat) * pct;
+            if (Math.abs(bonus) > 0.0001) bonuses.put(stat, bonus);
+        }
+        if (!bonuses.isEmpty()) {
+            try {
+                p.applyEffect(BLESSING_EFFECT_ID, bonuses, 3600);
+                try { p.refreshForDungeon(); } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private void clearOrbs() {
+        for (DungeonOrb orb : new ArrayList<>(lootOrbs)) {
+            if (orb.entity != null && !orb.entity.isRemoved()) {
+                try { orb.entity.remove(); } catch (Exception ignored) {}
+            }
+        }
+        lootOrbs.clear();
+    }
+
+    private void tickOrbs() {
+        if (lootOrbs.isEmpty()) return;
+        List<SkyblockPlayer> players = onlineInInstance();
+        if (players.isEmpty()) return;
+        for (DungeonOrb orb : lootOrbs) {
+            Particle particle = orb.kind == OrbKind.WITHER_KEY ? Particle.LARGE_SMOKE
+                    : (orb.kind == OrbKind.BLOOD_KEY ? Particle.FLAME : Particle.CRIT);
+            Particle halo = orb.kind == OrbKind.WITHER_KEY ? Particle.SMOKE : Particle.END_ROD;
+            Pos base = orb.pos.add(0, 0.25, 0);
+            for (SkyblockPlayer p : players) {
+                p.sendPacket(new ParticlePacket(particle, base, new Vec(0.25, 0.25, 0.25), 0.01f, 5));
+                p.sendPacket(new ParticlePacket(halo, base, new Vec(0.35, 0.35, 0.35), 0.01f, 6));
+            }
+        }
+        pickupLootOrbs();
     }
 
     /**
@@ -1132,16 +1457,9 @@ public class DungeonInstance {
     }
 
     private void broadcastRoomStatus() {
-        for (SkyblockPlayer p : members.values()) {
-            if (!p.isOnline() || p.getInstance() != instance) continue;
-            int remaining = 0;
-            for (RoomProgress prog : roomProgress.values()) {
-                if (!prog.cleared && prog.total > 0 && prog.activated) remaining += Math.max(0, prog.alive);
-            }
-            sendDungeonActionBar(p, 50, "<gray>Wither Keys: <white>" + witherKeys
-                    + " <dark_gray>| <red>Blood Keys: <white>" + bloodKeys
-                    + " <dark_gray>| <gray>Mobs: <yellow>" + remaining);
-        }
+        // Dungeon status (keys/time/cleared) is rendered by the sidebar
+        // (DungeonSidebarInfo reads bloodKeys/witherKeys/roomProgress via reflection).
+        // No action bar override here so health/defense/mana stay visible.
     }
 
     private void registerDoorListeners() {
@@ -1215,8 +1533,6 @@ public class DungeonInstance {
             instance.setBlock(b[0], b[1], b[2], Block.AIR);
         }
         door.blocks.clear();
-        activateReachableFrom(door.roomA);
-        activateReachableFrom(door.roomB);
         if (door.type == DoorType.BLOOD) {
             startBloodEncounter();
         }
@@ -1228,14 +1544,6 @@ public class DungeonInstance {
         if (floor == DungeonFloor.ENTRANCE) {
             spawnBoss();
             return;
-        }
-        for (SkyblockPlayer p : members.values()) {
-            if (!p.isOnline()) continue;
-            p.showTitle(Title.title(
-                    text("<dark_red><bold>THE WATCHER"),
-                    text("<gray>Defeat the undead to open the portal!"),
-                    Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(2), Duration.ofMillis(400))));
-            p.playSound(Sound.sound(Key.key("entity.wither.spawn"), Sound.Source.PLAYER, 0.8f, 1f));
         }
         sendBossDialogue("The Watcher", watcherIntroLines());
         entranceWave = 0;
@@ -1307,17 +1615,8 @@ public class DungeonInstance {
 
         portalCenter = new Pos(bx + 1.0, by, bz + 0.5);
         bossPortalOpen = true;
-        String bossName = DungeonBalance.bossPhaseName(floor, 0);
-        for (SkyblockPlayer p : members.values()) {
-            if (!p.isOnline()) continue;
-            p.showTitle(Title.title(
-                    text("<dark_red><bold>PORTAL OPENED"),
-                    text("<gray>Enter the portal to face <red>" + bossName),
-                    Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(2), Duration.ofMillis(500))));
-            p.sendMessage(text("<gray>A portal to <red>" + bossName
-                    + " <gray>has opened in the Blood Room."));
-            p.playSound(Sound.sound(Key.key("block.end_portal.spawn"), Sound.Source.PLAYER, 1f, 0.8f));
-        }
+        // Hypixel has no "PORTAL OPENED" title/chat here; The Watcher's exit
+        // line plus the portal itself are the only cues.
         if (portalParticleTask == null) {
             portalParticleTask = MinecraftServer.getSchedulerManager()
                     .buildTask(this::tickPortalParticles)
@@ -1361,7 +1660,7 @@ public class DungeonInstance {
             arena = new BossArena(floor);
             arena.build(instance);
             Pos arenaBoss = arena.bossSpawn();
-            bossSpawn = new PendingSpawn(arenaBoss, RoomType.BLOOD, null, bloodRoomRef);
+            bossSpawn = new PendingSpawn(arenaBoss, RoomType.BLOOD, null, bloodRoomRef, false);
         }
         arenaEntered = true;
         bossPortalOpen = false;
@@ -1378,10 +1677,7 @@ public class DungeonInstance {
             } else {
                 p.teleport(dest);
             }
-            restorePartyVitals(p);
-            p.sendMessage(text("<gray>You step through the portal into the boss arena..."));
             p.playSound(Sound.sound(Key.key("block.portal.travel"), Sound.Source.PLAYER, 0.8f, 1f));
-            p.playSound(Sound.sound(Key.key("block.end_portal.spawn"), Sound.Source.PLAYER, 0.8f, 1.2f));
             if (isLividFloor()) applyBlindness(p, 320); // 16s opening blindness on Floor V
         }
         System.out.printf("[Dungeon] Party entered boss arena for %s (%s)%n", floor.shortName(), id);
@@ -1435,14 +1731,6 @@ public class DungeonInstance {
             if (effect != null) {
                 p.addEffect(new net.minestom.server.potion.Potion(effect, 0, durationTicks));
             }
-        } catch (Throwable ignored) {}
-    }
-
-    /** Refreshes HP and mana to full for the party (used when entering the boss arena). */
-    private void restorePartyVitals(SkyblockPlayer p) {
-        try {
-            p.addHealth(Math.max(0, p.maxStat(Stats.HEALTH)));
-            p.addMana(Math.max(0, p.maxStat(Stats.INTELLIGENCE)));
         } catch (Throwable ignored) {}
     }
 
@@ -1533,6 +1821,30 @@ public class DungeonInstance {
 
     private Pos findFloorSpot(double centerX, double centerZ) {
         return findFloorSpot(centerX, centerZ, 0);
+    }
+
+    /**
+     * Scans all spawn offsets around a room-cell centre ONCE and returns every
+     * safe standing position. Used to pre-cache spawn spots per cell so room
+     * activation / mob spawning never re-scans offsets and blocks.
+     */
+    private List<Pos> scanFloorSpots(double centerX, double centerZ) {
+        int bx = (int) Math.floor(centerX);
+        int bz = (int) Math.floor(centerZ);
+        List<Pos> spots = new ArrayList<>();
+        for (int[] off : SPAWN_OFFSETS) {
+            int x = bx + off[0];
+            int z = bz + off[1];
+            for (int y = FLOOR_Y + 6; y >= FLOOR_Y - 1; y--) {
+                Block block = instance.getBlock(x, y, z);
+                if (!block.isSolid()) continue;
+                if (isStandableAt(x, y + 1, z)) {
+                    spots.add(new Pos(x + 0.5, y + 1, z + 0.5));
+                }
+                break;
+            }
+        }
+        return spots;
     }
 
     /**
@@ -1630,9 +1942,11 @@ public class DungeonInstance {
         for (SkyblockPlayer p : members.values()) {
             if (!p.isOnline()) continue;
             if (nowReady) {
-                p.sendMessage(text("<green>" + player.getUsername() + " <yellow>is now ready!"));
-            } else {
-                p.sendMessage(text("<yellow>" + player.getUsername() + " <gray>is no longer ready."));
+                p.sendMessage(text("<green>" + player.getUsername() + " is now ready!"));
+                if (readyPlayers.size() == 1) {
+                    p.sendMessage(text("<green>" + player.getUsername()
+                            + " has started the dungeon countdown. The dungeon will begin in 1 minute."));
+                }
             }
         }
         checkAllReady();
@@ -1655,10 +1969,7 @@ public class DungeonInstance {
         if (all && !startScheduled) {
             startScheduled = true;
             for (SkyblockPlayer p : members.values()) {
-                if (p.isOnline()) {
-                    p.sendMessage(text("<yellow>Starting in 1 second."));
-                    p.playSound(Sound.sound(Key.key("block.note_block.pling"), Sound.Source.PLAYER, 1f, 1f));
-                }
+                if (p.isOnline()) p.sendMessage(text("<green>Starting in 1 second."));
             }
             startTask = MinecraftServer.getSchedulerManager()
                     .buildTask(this::startRun)
@@ -1685,18 +1996,15 @@ public class DungeonInstance {
         started = true;
         startedAt = System.currentTimeMillis();
         openStarterDoors();
-        activateReachableFrom(spawnRoomRef != null ? spawnRoomRef : generator.spawnRoom());
+        // Hypixel only marks the starting room active at run start; every other
+        // room's mobs spawn when a party member actually steps inside it
+        // (tickRun activates reachable rooms per player position).
+        activateCell(spawnRoomRef != null ? spawnRoomRef : generator.spawnRoom());
         broadcastRoomStatus();
 
         for (SkyblockPlayer p : members.values()) {
             if (!p.isOnline()) continue;
             if (p.getOpenInventory() != null) p.closeInventory();
-            p.showTitle(Title.title(
-                    text("<red><bold>" + DungeonFloors.displayName(floor.shortName())),
-                    text("<gray>Clear the dungeon and defeat <red>" + DungeonBalance.bossOverviewName(floor)),
-                    Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(2), Duration.ofMillis(400))));
-            p.sendMessage(text("<green>The dungeon has started! <gray>Clear rooms and find the <red>Blood Room<gray>."));
-            p.playSound(Sound.sound(Key.key("block.end_portal.spawn"), Sound.Source.PLAYER, 0.8f, 0.8f));
             if (bossBar != null && bossMob != null && !bossMob.isDead()) p.showBossBar(bossBar);
         }
         System.out.printf("[Dungeon] Run started for %s (%s) with %d players%n",
@@ -1737,8 +2045,9 @@ public class DungeonInstance {
             }
             double len = Math.sqrt(dx * dx + dz * dz);
             if (len > 0.001) {
-                targetX = centerX + (dx / len) * 7.0;
-                targetZ = centerZ + (dz / len) * 7.0;
+                // 3 blocks further back than the old 7-block offset (away from the exit door).
+                targetX = centerX + (dx / len) * 4.0;
+                targetZ = centerZ + (dz / len) * 4.0;
             } else {
                 targetX = centerX;
                 targetZ = centerZ;
@@ -1757,28 +2066,15 @@ public class DungeonInstance {
         }).delay(TaskSchedule.tick(2)).schedule();
     }
 
+    private final Set<UUID> mortIntroSent = ConcurrentHashMap.newKeySet();
+
     public void sendWelcome(SkyblockPlayer player) {
         if (completed || destroyed) return;
-        String floorName = DungeonFloors.displayName(floor.shortName());
-        Component title = text("<red><bold>" + floorName);
-        Component subtitle = runStarted
-                ? text("<gray>Dungeon in progress <dark_gray>| <gray>Boss: <red>" + bossDisplayName())
-                : text("<gray>Right-click <gold>Mort <gray>to ready up!");
-        player.showTitle(Title.title(title, subtitle,
-                Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(2), Duration.ofMillis(500))));
-        player.sendMessage(text("<dark_gray>------------------------------------------------"));
-        player.sendMessage(text(" <red><bold>THE CATACOMBS"));
-        player.sendMessage(text(" <gray>Floor: <white>" + floorName));
-        player.sendMessage(text(" <gray>Boss: <red>" + DungeonBalance.bossOverviewName(floor)));
-        if (runStarted) {
-            player.sendMessage(text(" <gray>Clear rooms and find the <red>Blood Room<gray>."));
-        } else {
-            player.sendMessage(text(" <gray>Right-click <gold>Mort <gray>in the starting room"));
-            player.sendMessage(text(" <gray>and click <green>Ready Up <gray>to begin."));
+        if (mortIntroSent.add(player.getUuid())) {
+            player.sendMessage(text("<dark_gray>[<gold>NPC<dark_gray>] <gold>Mort<dark_gray>: <yellow>Here, I found this map when I first entered the dungeon."));
+            player.sendMessage(text("<dark_gray>[<gold>NPC<dark_gray>] <gold>Mort<dark_gray>: <yellow>You should find it useful if you get lost."));
+            player.sendMessage(text("<dark_gray>[<gold>NPC<dark_gray>] <gold>Mort<dark_gray>: <yellow>Good luck."));
         }
-        player.sendMessage(text(" <gray>Use <yellow>/dungeon leave <gray>to abandon the run."));
-        player.sendMessage(text("<dark_gray>------------------------------------------------"));
-        player.playSound(Sound.sound(Key.key("block.end_portal.spawn"), Sound.Source.PLAYER, 0.8f, 1.2f));
         fun.ascent.skyblock.dungeon.gui.DungeonReadyMenu.giveDungeonOrbIfMissing(player);
         if (bossBar != null && bossMob != null && !bossMob.isDead()) {
             player.showBossBar(bossBar);
@@ -1792,6 +2088,9 @@ public class DungeonInstance {
             if (p.isOnline()) online.add(p);
         }
         if (online.isEmpty()) return;
+
+        // Visual loot orbs (keys + blessings) particles and proximity pickup.
+        tickOrbs();
 
         // Fallback: activate the room a player is standing in (handles any room
         // entered through an open doorway or edge case in BFS activation).
@@ -1810,10 +2109,10 @@ public class DungeonInstance {
             // Only activate cells belonging to rooms that are actually reachable.
             Object key = cellLogical.get(cell);
             RoomProgress prog = roomProgress.get(key);
-            if (prog != null && !prog.activated) {
+            if (prog != null && !prog.activated && isReachableFromActivated(cell)) {
                 activateCell(cell);
             }
-            if (cell.type() == RoomType.BLOOD && !bloodEncounterStarted) {
+            if (cell.type() == RoomType.BLOOD && !bloodEncounterStarted && isReachableFromActivated(cell)) {
                 startBloodEncounter();
             }
         }
@@ -1842,6 +2141,28 @@ public class DungeonInstance {
             updateBossBar();
             tickBossAbilities();
         }
+    }
+
+    /** True only if the cell is the spawn room or touches an already-activated room through an open door. */
+    private boolean isReachableFromActivated(Room cell) {
+        Object target = cellLogical.get(cell);
+        if (target == null) return false;
+        if (spawnRoomRef != null && cellLogical.get(spawnRoomRef) == target) return true;
+        for (DungeonDoor door : doors) {
+            if (!door.open) continue;
+            Object ka = cellLogical.get(door.roomA);
+            Object kb = cellLogical.get(door.roomB);
+            if (ka == null || kb == null) continue;
+            if (ka == target) {
+                RoomProgress p = roomProgress.get(kb);
+                if (p != null && p.activated) return true;
+            }
+            if (kb == target) {
+                RoomProgress p = roomProgress.get(ka);
+                if (p != null && p.activated) return true;
+            }
+        }
+        return false;
     }
 
     private void updateBossBar() {
@@ -2266,14 +2587,27 @@ public class DungeonInstance {
             bossName = lividRealName;
         }
         EntityType type = DungeonBalance.bossType(floor);
-        boolean shielded = floor == DungeonFloor.ENTRANCE || isScarfFloor()
-                || isProfessorFloor() || isThornFloor() || isSadanFloor();
         if (floor == DungeonFloor.ENTRANCE) {
             entranceWave = 0;
             entranceWaveAlive = 0;
         }
-        DungeonMob boss = createBossMob(type, bossName, 1.0, 1.0, shielded, 0);
-        placeBossMob(boss, bossSpawn.pos());
+        DungeonMob boss;
+        if (floor == DungeonFloor.ENTRANCE) {
+            // Hypixel's Watcher floats above the Blood Room and only summons
+            // undead; it must never chase or hit players itself.
+            boss = new DungeonMob(EntityType.SKELETON, bossName,
+                    DungeonBalance.mobLevel(floor, true),
+                    DungeonBalance.mobHealth(floor, true),
+                    DungeonBalance.mobDamage(floor, true),
+                    DungeonBalance.mobSpeed(floor),
+                    0, 0, 0, MobCategory.UNDEAD, true, null, true);
+            boss.setShielded(true);
+            placeBossMob(boss, bossSpawn.pos().add(0, 2.0, 0));
+        } else {
+            boolean shielded = isScarfFloor() || isProfessorFloor() || isThornFloor() || isSadanFloor();
+            boss = createBossMob(type, bossName, 1.0, 1.0, shielded, 0);
+            placeBossMob(boss, bossSpawn.pos());
+        }
 
         String masterPrefix = floor.isMasterMode() ? "<dark_purple>Master Mode <dark_gray>| " : "";
         String barName = isLividFloor() ? DungeonBalance.bossPhaseName(floor, 0) : bossName;
@@ -2282,15 +2616,9 @@ public class DungeonInstance {
                 text(masterPrefix + "<red><bold>" + barName + barSuffix),
                 1f, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
 
-        String plainName = DungeonBalance.bossPhaseName(floor, 0);
         for (SkyblockPlayer p : members.values()) {
             if (!p.isOnline()) continue;
             p.showBossBar(bossBar);
-            p.showTitle(Title.title(
-                    text("<dark_red><bold>" + plainName.toUpperCase()),
-                    text("<red>" + plainName + " <gray>has appeared!"),
-                    Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(2), Duration.ofMillis(400))));
-            p.playSound(Sound.sound(Key.key("entity.wither.spawn"), Sound.Source.PLAYER, 0.8f, 1f));
         }
         sendBossIntroLines();
 
@@ -2431,20 +2759,10 @@ public class DungeonInstance {
         if (entranceWave >= 3) {
             sendBossLine("The Watcher", "That will be enough for now.");
         }
-        for (SkyblockPlayer p : members.values()) {
-            if (!p.isOnline()) continue;
-            p.sendMessage(text("<gray>The Watcher summons undead! <white>(Wave " + entranceWave + "/3)"));
-            sendDungeonActionBar(p, 40, "<gray>Watcher Undead remaining: <red>" + entranceWaveAlive);
-        }
     }
 
     private void handleEntranceUndeadKilled() {
         entranceWaveAlive = Math.max(0, entranceWaveAlive - 1);
-        for (SkyblockPlayer p : members.values()) {
-            if (p.isOnline() && entranceWaveAlive > 0) {
-                sendDungeonActionBar(p, 40, "<gray>Watcher Undead remaining: <red>" + entranceWaveAlive);
-            }
-        }
         if (entranceWaveAlive > 0) return;
         if (entranceWave < 3) {
             spawnEntranceWave();
@@ -2498,15 +2816,6 @@ public class DungeonInstance {
                 "Those toys are not strong enough I see.",
                 "Don't get too excited though.",
                 "Did you forget? I was taught by the best! Let's dance.");
-        for (SkyblockPlayer p : members.values()) {
-            if (!p.isOnline()) continue;
-            p.showTitle(Title.title(
-                    text("<dark_red><bold>SCARF REVIVES!"),
-                    text("<gray>Defeat his revived Undeads to break his barrier!"),
-                    Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(2), Duration.ofMillis(400))));
-            p.playSound(Sound.sound(Key.key("entity.wither.spawn"), Sound.Source.PLAYER, 1f, 1.1f));
-            if (bossBar != null) p.showBossBar(bossBar);
-        }
         spawnScarfStudents();
         System.out.printf("[Dungeon] Scarf revived (phase 1, shield up) for %s (%s)%n", floor.shortName(), id);
     }
@@ -2523,14 +2832,6 @@ public class DungeonInstance {
             bossMob.setShielded(false);
         }
         sendBossLine("Scarf", "Fine then! I'll take you myself!");
-        for (SkyblockPlayer p : members.values()) {
-            if (!p.isOnline()) continue;
-            p.showTitle(Title.title(
-                    text("<dark_red><bold>SCARF"),
-                    text("<gray>The barrier is gone - defeat Scarf!"),
-                    Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(2), Duration.ofMillis(400))));
-            p.playSound(Sound.sound(Key.key("entity.wither.spawn"), Sound.Source.PLAYER, 1f, 1.1f));
-        }
         System.out.printf("[Dungeon] Scarf vulnerable (phase 2) for %s (%s)%n", floor.shortName(), id);
     }
 
@@ -3064,6 +3365,7 @@ public class DungeonInstance {
         bossPortalOpen = false;
         clearPortalBlocks();
         clearTempHazardBlocks();
+        clearOrbs();
         clearBossMinions();
         pendingGuardianRevives.clear();
         pendingTerracottaRevives.clear();
@@ -3077,7 +3379,8 @@ public class DungeonInstance {
         String bossName = DungeonBalance.bossOverviewName(floor);
 
         for (SkyblockPlayer p : members.values()) {
-            if (!p.isOnline()) continue;
+            if (!p.isOnline() || p.getInstance() != instance) continue;
+            try { p.clearEffect(BLESSING_EFFECT_ID); } catch (Throwable ignored) {}
             SkillRegistry.grantXp(p, SkillType.DUNGEONEERING, xp);
             p.addCoins(coins);
             p.showTitle(Title.title(
@@ -3097,22 +3400,62 @@ public class DungeonInstance {
         System.out.printf("[Dungeon] Completed %s (%s) in %ds%n", floor.shortName(), id, elapsedSeconds);
 
         MinecraftServer.getSchedulerManager().buildTask(() -> {
+            if (destroyed) return;
             String dest = DungeonFloors.findDungeonHubServer();
             if (dest != null) {
                 for (SkyblockPlayer p : new ArrayList<>(members.values())) {
                     if (p.isOnline() && p.getInstance() == instance) {
-                        try {
-                            if (p.getActiveProfile() != null) {
-                                ProfileManager.saveProfile(p.getActiveProfile().profileID);
-                            }
-                        } catch (Exception ignored) {}
+                        saveProfileQuietly(p);
                         ProxyTransfer.send(p, dest);
                     }
                 }
+                // Wait until the party actually left the instance before destroying it.
+                destroyWhenPlayersLeft(0);
+            } else {
+                // No hub/lobby server available: never leak the instance and never
+                // leave players stuck in a finished dungeon — save, notify and release.
+                for (SkyblockPlayer p : new ArrayList<>(members.values())) {
+                    if (!p.isOnline() || p.getInstance() != instance) continue;
+                    saveProfileQuietly(p);
+                    try {
+                        p.sendMessage(text("<red>Dungeon finished, but no Dungeon Hub server is available."));
+                        p.kick(text("<red>Dungeon finished - no Dungeon Hub server available. Please reconnect."));
+                    } catch (Throwable ignored) {}
+                }
+                MinecraftServer.getSchedulerManager().buildTask(() -> DungeonManager.get().destroyDungeon(id))
+                        .delay(TaskSchedule.seconds(2)).schedule();
             }
-            MinecraftServer.getSchedulerManager().buildTask(() -> DungeonManager.get().destroyDungeon(id))
-                    .delay(TaskSchedule.seconds(3)).schedule();
         }).delay(TaskSchedule.seconds(4)).schedule();
+    }
+
+    private void saveProfileQuietly(SkyblockPlayer p) {
+        try {
+            if (p.getActiveProfile() != null) {
+                ProfileManager.saveProfile(p.getActiveProfile().profileID);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /** Polls until every online member has left the dungeon instance, then destroys it once. */
+    private void destroyWhenPlayersLeft(int attempt) {
+        MinecraftServer.getSchedulerManager().buildTask(() -> {
+            if (destroyed) return;
+            boolean anyoneInside = false;
+            for (SkyblockPlayer p : members.values()) {
+                if (p.isOnline() && p.getInstance() == instance) {
+                    anyoneInside = true;
+                    break;
+                }
+            }
+            if (!anyoneInside) {
+                DungeonManager.get().destroyDungeon(id);
+                return;
+            }
+            if (attempt < 15) {
+                destroyWhenPlayersLeft(attempt + 1);
+            }
+            // After ~16s still inside: keep the instance alive (never destroy under players).
+        }).delay(TaskSchedule.tick(20)).schedule();
     }
 
     private static MobCategory categoryOf(String category) {
@@ -3121,6 +3464,7 @@ public class DungeonInstance {
         if ("ARTHROPOD".equals(category)) return MobCategory.ARTHROPOD;
         if ("ANIMAL".equals(category)) return MobCategory.ANIMAL;
         if ("CONSTRUCT".equals(category)) return MobCategory.CONSTRUCT;
+        if ("ENDER".equals(category)) return MobCategory.ENDER;
         return MobCategory.UNDEAD;
     }
 
@@ -3129,6 +3473,7 @@ public class DungeonInstance {
         if (type == EntityType.WITHER_SKELETON) return MobCategory.WITHER;
         if (type == EntityType.SPIDER || type == EntityType.CAVE_SPIDER) return MobCategory.ARTHROPOD;
         if (type == EntityType.IRON_GOLEM) return MobCategory.CONSTRUCT;
+        if (type == EntityType.ENDERMAN) return MobCategory.ENDER;
         if (type == EntityType.CHICKEN || type == EntityType.RABBIT || type == EntityType.SHEEP || type == EntityType.WOLF) {
             return MobCategory.ANIMAL;
         }
@@ -3172,6 +3517,7 @@ public class DungeonInstance {
         hideBossBar();
         bossPortalOpen = false;
         clearTempHazardBlocks();
+        clearOrbs();
         // Remove every spawned mob/entity from the instance so the pooled world
         // is clean and no dead entities linger.
         for (DungeonMob mob : new ArrayList<>(spawnedMobs)) {
@@ -3191,7 +3537,7 @@ public class DungeonInstance {
         members.clear();
     }
 
-    private record PendingSpawn(Pos pos, RoomType roomType, DungeonBalance.MobTemplate template, Room room) {}
+    private record PendingSpawn(Pos pos, RoomType roomType, DungeonBalance.MobTemplate template, Room room, boolean starred) {}
 
     private static final class DungeonDoor {
         final DoorType type;

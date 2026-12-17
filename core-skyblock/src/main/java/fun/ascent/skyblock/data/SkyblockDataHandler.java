@@ -13,6 +13,8 @@ import lombok.Getter;
 import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.item.ItemStack;
 import org.bson.Document;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import fun.ascent.skyblock.player.profiles.SkyblockProfile.BankTransaction;
 
 import java.util.*;
@@ -21,9 +23,12 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 public class SkyblockDataHandler {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SkyblockDataHandler.class);
+
     @Getter protected UUID playerUuid;
     @Getter protected UUID profileId;
     protected final Map<String, Datapoint<?>> datapoints = new ConcurrentHashMap<>();
+    private boolean loaded;
 
     public SkyblockDataHandler(UUID playerUuid, UUID profileId) {
         this.playerUuid = playerUuid;
@@ -42,53 +47,105 @@ public class SkyblockDataHandler {
         }
     }
 
-    public void load(Document document) {
+    private void resetDefault(Data data) {
+        datapoints.put(data.getKey(), data.getDefaultDatapoint().deepClone());
+    }
+
+    public synchronized void load(Document document) {
         if (document == null) return;
+        // Constructor already populated defaults; only re-seed when reusing a
+        // handler (avoids cloning every default datapoint twice on login).
+        if (loaded) {
+            initDefaults();
+        }
+        loaded = true;
         for (Data data : Data.values()) {
             String key = data.getKey();
-            if (document.containsKey(key)) {
-                Datapoint<?> dp = datapoints.get(key);
-                String serialized = document.getString(key);
-                if (serialized != null) {
-                    dp.deserialize(serialized);
+            if (!document.containsKey(key)) continue;
+            Object raw = document.get(key);
+            if (raw == null) {
+                resetDefault(data);
+                continue;
+            }
+            if (!(raw instanceof String serialized)) {
+                LOGGER.warn("Datapoint '{}' has unexpected type {}; keeping default", key, raw.getClass().getSimpleName());
+                resetDefault(data);
+                continue;
+            }
+            Datapoint<?> dp = datapoints.get(key);
+            if (dp == null) {
+                dp = data.getDefaultDatapoint().deepClone();
+                datapoints.put(key, dp);
+            }
+            try {
+                dp.deserialize(serialized);
+                if (dp.getValue() == null) {
+                    resetDefault(data);
                 }
+            } catch (RuntimeException e) {
+                LOGGER.warn("Failed to deserialize datapoint '{}'; resetting to default: {}", key, e.toString());
+                resetDefault(data);
             }
         }
     }
 
-    public Document save() {
+    public synchronized Document save() {
         Document doc = new Document();
-        doc.put("_owner", playerUuid.toString());
-        doc.put("_id", profileId.toString());
+        doc.put("_owner", playerUuid != null ? playerUuid.toString() : "");
+        doc.put("_id", profileId != null ? profileId.toString() : "");
         for (Data data : Data.values()) {
             Datapoint<?> dp = datapoints.get(data.getKey());
-            if (dp != null) {
-                doc.put(data.getKey(), dp.serialize());
+            if (dp == null) dp = data.getDefaultDatapoint().deepClone();
+            String serialized;
+            try {
+                serialized = dp.serialize();
+            } catch (RuntimeException e) {
+                LOGGER.warn("Failed to serialize datapoint '{}'; falling back to default: {}", data.getKey(), e.toString());
+                try {
+                    serialized = data.getDefaultDatapoint().serialize();
+                } catch (RuntimeException fallbackError) {
+                    LOGGER.error("Failed to serialize default datapoint '{}': {}", data.getKey(), fallbackError.toString());
+                    serialized = null;
+                }
+            }
+            if (serialized != null) {
+                doc.put(data.getKey(), serialized);
             }
         }
         return doc;
     }
 
     public Datapoint<?> get(Data data) {
+        if (data == null) return null;
         return datapoints.get(data.getKey());
     }
 
     public <T extends Datapoint<?>> T get(Data data, Class<T> clazz) {
-        return clazz.cast(datapoints.get(data.getKey()));
+        if (data == null) return null;
+        Datapoint<?> dp = datapoints.get(data.getKey());
+        return dp == null ? null : clazz.cast(dp);
     }
 
     /**
      * Syncs data from the live player to the datapoints (onQuit)
      */
-    public void syncFromPlayer(SkyblockPlayer player) {
+    @SuppressWarnings("unchecked")
+    public synchronized void syncFromPlayer(SkyblockPlayer player) {
+        if (player == null) return;
         for (Data data : Data.values()) {
-            if (data.onQuit != null) {
-                Datapoint<?> target = get(data);
+            if (data.onQuit == null) continue;
+            try {
                 Datapoint<?> produced = data.onQuit.apply(player);
-                if (produced != null) {
-                    // Set value without triggering onChange if we had it
-                    ((Datapoint<Object>) target).setValue(produced.getValue());
+                if (produced == null) continue;
+                Datapoint<?> target = get(data);
+                if (target == null) {
+                    target = data.getDefaultDatapoint().deepClone();
+                    datapoints.put(data.getKey(), target);
                 }
+                // Set value without triggering onChange if we had it
+                ((Datapoint<Object>) target).setValue(produced.getValue());
+            } catch (RuntimeException e) {
+                LOGGER.warn("Failed to sync datapoint '{}' from player {}: {}", data.getKey(), player.getUuid(), e.toString());
             }
         }
     }
@@ -96,10 +153,19 @@ public class SkyblockDataHandler {
     /**
      * Syncs data from the datapoints to the live player (onLoad)
      */
-    public void syncToPlayer(SkyblockPlayer player) {
+    public synchronized void syncToPlayer(SkyblockPlayer player) {
+        if (player == null) return;
         for (Data data : Data.values()) {
-            if (data.onLoad != null) {
-                data.onLoad.accept(player, get(data));
+            if (data.onLoad == null) continue;
+            try {
+                Datapoint<?> dp = get(data);
+                if (dp == null) {
+                    dp = data.getDefaultDatapoint().deepClone();
+                    datapoints.put(data.getKey(), dp);
+                }
+                data.onLoad.accept(player, dp);
+            } catch (RuntimeException e) {
+                LOGGER.warn("Failed to apply datapoint '{}' to player {}: {}", data.getKey(), player.getUuid(), e.toString());
             }
         }
     }
@@ -124,6 +190,7 @@ public class SkyblockDataHandler {
                 Map<String, Double> map = (Map<String, Double>) dp.getValue();
                 if (player.getActiveProfileData() == null || map == null) return;
                 for (Map.Entry<String, Double> entry : map.entrySet()) {
+                    if (entry.getKey() == null || entry.getValue() == null) continue;
                     try {
                         Stats statType = Stats.valueOf(entry.getKey().toUpperCase(Locale.ROOT));
                         var stat = StatBuilder.build(statType);
@@ -131,6 +198,7 @@ public class SkyblockDataHandler {
                         stat.setCurValue(entry.getValue());
                         player.getActiveProfileData().stats.put(stat.id, stat);
                     } catch (IllegalArgumentException ignored) {
+                        LOGGER.debug("Ignoring unknown legacy stat '{}'", entry.getKey());
                     }
                 }
             },
@@ -145,10 +213,11 @@ public class SkyblockDataHandler {
             (player, dp) -> {
                 Map<String, Double> map = (Map<String, Double>) dp.getValue();
                 var skillData = player.getSkillData();
-                if (skillData == null) return;
+                if (skillData == null || map == null) return;
                 for (SkillType type : SkillType.values()) {
-                    if (map.containsKey(type.name())) {
-                        skillData.setRawXp(type, map.get(type.name()));
+                    Double xp = map.get(type.name());
+                    if (xp != null) {
+                        skillData.setRawXp(type, xp);
                     }
                 }
             },
@@ -163,7 +232,10 @@ public class SkyblockDataHandler {
             }),
 
         LEVEL("level", DatapointObject.class, new DatapointObject<>("level", new SkyblockLevel(), SkyblockLevel.class),
-            (player, dp) -> player.setSkyblockLevel((SkyblockLevel) dp.getValue()),
+            (player, dp) -> {
+                SkyblockLevel level = dp.getValue() instanceof SkyblockLevel sl ? sl : new SkyblockLevel();
+                player.setSkyblockLevel(level);
+            },
             (player) -> {
                 var level = player.getSkyblockLevel();
                 if (level == null) return null;
@@ -171,7 +243,11 @@ public class SkyblockDataHandler {
             }),
 
         HOTM("hotm", DatapointObject.class, new DatapointObject<>("hotm", new HotmData(), HotmData.class),
-            (player, dp) -> player.setSkyblockHotmData((HotmData) dp.getValue()),
+            (player, dp) -> {
+                HotmData hotm = dp.getValue() instanceof HotmData hd ? hd : new HotmData();
+                hotm.postLoad();
+                player.setSkyblockHotmData(hotm);
+            },
             (player) -> {
                 var hotm = player.getSkyblockHotmData();
                 if (hotm == null) return null;
@@ -192,12 +268,19 @@ public class SkyblockDataHandler {
         INVENTORY("inventory", DatapointInventory.class, new DatapointInventory("inventory", new ArrayList<>()),
             (player, dp) -> {
                 List<ItemStack> items = (List<ItemStack>) dp.getValue();
-                for (int i = 0; i < items.size(); i++) {
-                    ItemStack item = items.get(i);
-                    if (item != null && !item.isAir()) {
-                        item = fun.ascent.skyblock.item.SkyblockItem.refreshStoredStack(item);
+                if (items == null) return;
+                int limit = Math.min(items.size(), player.getInventory().getItemStacks().length);
+                for (int i = 0; i < limit; i++) {
+                    try {
+                        ItemStack item = items.get(i);
+                        if (item != null && !item.isAir()) {
+                            item = fun.ascent.skyblock.item.SkyblockItem.refreshStoredStack(item);
+                        }
+                        player.getInventory().setItemStack(i, item == null ? ItemStack.AIR : item);
+                    } catch (RuntimeException e) {
+                        LOGGER.warn("Failed to restore inventory slot {} for {}: {}", i, player.getUuid(), e.toString());
+                        player.getInventory().setItemStack(i, ItemStack.AIR);
                     }
-                    player.getInventory().setItemStack(i, item == null ? ItemStack.AIR : item);
                 }
             },
             (player) -> new DatapointInventory("inventory", Arrays.asList(player.getInventory().getItemStacks()))),
@@ -205,7 +288,7 @@ public class SkyblockDataHandler {
         ARMOR("armor", DatapointInventory.class, new DatapointInventory("armor", new ArrayList<>()),
             (player, dp) -> {
                 List<ItemStack> items = (List<ItemStack>) dp.getValue();
-                if (items.size() >= 4) {
+                if (items != null && items.size() >= 4) {
                     player.setEquipment(EquipmentSlot.BOOTS, refresh(items.get(0)));
                     player.setEquipment(EquipmentSlot.LEGGINGS, refresh(items.get(1)));
                     player.setEquipment(EquipmentSlot.CHESTPLATE, refresh(items.get(2)));
@@ -242,25 +325,35 @@ public class SkyblockDataHandler {
 
         BANK_DATA("bank_data", DatapointBankData.class, new DatapointBankData("bank_data", new BankData()),
             (player, dp) -> {
-                BankData bd = (BankData) dp.getValue();
-                if (bd == null) bd = new BankData();
+                BankData bd = dp.getValue() instanceof BankData data ? data : new BankData();
                 if (player.getActiveProfile() != null) {
-                    player.getActiveProfile().bankCoins = bd.getAmount();
-                    player.getActiveProfile().bankLimit = bd.getBalanceLimit();
-                    player.getActiveProfile().lastClaimedInterestMonth = bd.getLastClaimedInterest();
-                    
+                    player.getActiveProfile().bankCoins = Double.isFinite(bd.getAmount()) ? bd.getAmount() : 0.0;
+                    player.getActiveProfile().bankLimit = Double.isFinite(bd.getBalanceLimit()) && bd.getBalanceLimit() > 0
+                            ? bd.getBalanceLimit() : 50000000.0;
+                    player.getActiveProfile().lastClaimedInterestMonth = Math.max(0L, bd.getLastClaimedInterest());
+
+                    if (player.getActiveProfile().bankTransactions == null) {
+                        player.getActiveProfile().bankTransactions = new ArrayList<>();
+                    }
                     player.getActiveProfile().bankTransactions.clear();
-                    for (BankData.Transaction tx : bd.getTransactions()) {
-                        player.getActiveProfile().bankTransactions.add(new BankTransaction(
-                            tx.timestamp, tx.amount, tx.originator, tx.type
-                        ));
+                    if (bd.getTransactions() != null) {
+                        for (BankData.Transaction tx : bd.getTransactions()) {
+                            if (tx == null) continue;
+                            player.getActiveProfile().bankTransactions.add(new BankTransaction(
+                                tx.timestamp, tx.amount, tx.originator, tx.type
+                            ));
+                        }
                     }
                 }
             },
             (player) -> {
                 if (player.getActiveProfile() == null) return null;
                 List<BankData.Transaction> txs = new ArrayList<>();
+                if (player.getActiveProfile().bankTransactions == null) {
+                    player.getActiveProfile().bankTransactions = new ArrayList<>();
+                }
                 for (BankTransaction tx : player.getActiveProfile().bankTransactions) {
+                    if (tx == null) continue;
                     txs.add(new BankData.Transaction(tx.timestamp(), tx.amount(), tx.originator(), tx.type()));
                 }
                 BankData bd = new BankData(

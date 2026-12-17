@@ -10,6 +10,8 @@ public class PlayerDisconnectCleanupEvent extends SEvent<PlayerDisconnectEvent> 
     @Override
     public void onEvent(PlayerDisconnectEvent event) {
         if (event.getPlayer() instanceof SkyblockPlayer player) {
+            player.cancelEffectTasks();
+            fun.ascent.skyblock.accessories.AccessoryManager.handleDisconnect(player);
             DroppedItemEntity.clearDroppedItems(player);
         }
     }

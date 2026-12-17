@@ -14,6 +14,8 @@ import lombok.Getter;
 import lombok.Setter;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.sound.SoundEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
@@ -21,6 +23,8 @@ import java.util.concurrent.ThreadLocalRandom;
 import static net.kyori.adventure.sound.Sound.*;
 
 public class SkyblockProfile {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(SkyblockProfile.class);
 
     public String profileName;
     public UUID profileID;
@@ -44,30 +48,55 @@ public class SkyblockProfile {
     private boolean islandLoaded = false;
 
     public void postLoad(){
-        if(island == null){
+        if (profileID == null) {
+            profileID = UUID.randomUUID();
+            LOGGER.warn("Profile had null id during postLoad; assigned {}", profileID);
+        }
+        if (profileName == null || profileName.isBlank()) {
+            profileName = generateRandomProfileName();
+        }
+        if (profilePlayers == null) {
+            profilePlayers = new ArrayList<>();
+        }
+        if (island == null) {
             generateIsland();
         }
         if(spawnPos == null){spawnPos = new Pos(7,100, 5);}
         if(uniqueMinionsCrafted == null){
             uniqueMinionsCrafted = new HashSet<>();
         }
+        uniqueMinionsCrafted.removeIf(Objects::isNull);
         if(uniqueMinionsCrafted.isEmpty()){
             uniqueMinionsCrafted.add("COBBLESTONE_GENERATOR_1");
         }
         minionsCrafted = uniqueMinionsCrafted.size();
-        if(minionSlots <= 0){minionSlots = getMinionSlotsFromUnique(minionsCrafted);}
         if(minionsCrafted <= 0){minionsCrafted = 1;}
+        if(minionSlots <= 0){minionSlots = getMinionSlotsFromUnique(minionsCrafted);}
         if (unlockedCollections == null) {
             unlockedCollections = new HashMap<>();
         }
+        unlockedCollections.values().removeIf(Objects::isNull);
+        unlockedCollections.keySet().removeIf(Objects::isNull);
         if (unlockedRecipes == null) {
             unlockedRecipes = new HashSet<>();
         }
+        unlockedRecipes.removeIf(Objects::isNull);
         if (bankTransactions == null) {
             bankTransactions = new ArrayList<>();
         }
-        if (bankLimit <= 0) {
+        bankTransactions.removeIf(Objects::isNull);
+        if (!Double.isFinite(bankCoins) || bankCoins < 0) {
+            bankCoins = 0.0;
+        }
+        if (!Double.isFinite(bankLimit) || bankLimit <= 0) {
             bankLimit = 50000000.0;
+        }
+        if (lastClaimedInterestMonth < 0) {
+            lastClaimedInterestMonth = 0;
+        }
+        profilePlayers.removeIf(Objects::isNull);
+        for (ProfilePlayer pp : profilePlayers) {
+            ProfileStore.repairPlayerFields(pp);
         }
     }
 
@@ -76,7 +105,11 @@ public class SkyblockProfile {
         this.profileName = generateRandomProfileName();
         this.profilePlayers = new ArrayList<>();
         spawnPos = new Pos(7,100, 5);
-        players.forEach(pl -> profilePlayers.add(new ProfilePlayer(this.profileID, pl)));
+        if (players != null) {
+            players.forEach(pl -> {
+                if (pl != null) profilePlayers.add(new ProfilePlayer(this.profileID, pl));
+            });
+        }
         this.unlockedCollections = new HashMap<>();
     }
 
@@ -100,6 +133,7 @@ public class SkyblockProfile {
     public void updateCollection(String itemId, int amount) {
         CollectionCategory.ItemCollection collectionDef = CollectionRegistry.get(itemId);
         if (collectionDef == null) return;
+        if (this.unlockedCollections == null) this.unlockedCollections = new HashMap<>();
 
         int currentProgress = this.unlockedCollections.getOrDefault(itemId, 0);
         int newProgress = currentProgress + amount;
@@ -145,16 +179,27 @@ public class SkyblockProfile {
 
     }
 
-    public void generateIsland() {
+    public synchronized void generateIsland() {
         if (islandLoaded) return;
         islandLoaded = true;
-        
-        island = IslandManager.getIsland(profileID);
-        
+        try {
+            island = IslandManager.getIsland(profileID);
+        } catch (RuntimeException e) {
+            islandLoaded = false;
+            LOGGER.error("Failed to acquire island container for profile {}: {}", profileID, e.toString());
+            return;
+        }
+
         String serverType = System.getenv().getOrDefault("ASCENT_SERVER_TYPE", "HUB");
         if (serverType.equalsIgnoreCase("ISLAND")) {
-            System.out.println("[IslandInit] Starting load for " + profileID);
-            island.load();
+            LOGGER.debug("Starting island load for profile {}", profileID);
+            if (island != null) {
+                try {
+                    island.load();
+                } catch (RuntimeException e) {
+                    LOGGER.error("Failed to start island load for profile {}: {}", profileID, e.toString());
+                }
+            }
         }
     }
 
@@ -170,8 +215,11 @@ public class SkyblockProfile {
 
 
     public ProfilePlayer getPlayer(SkyblockPlayer pl) {
+        if (pl == null || this.profilePlayers == null) return null;
+        UUID target = pl.getUuid();
+        if (target == null) return null;
         for (ProfilePlayer player : this.profilePlayers) {
-            if(player.playerUUID.equals(pl.getUuid())) return player;
+            if (player != null && target.equals(player.playerUUID)) return player;
         }
         return null;
     }
@@ -206,6 +254,7 @@ public class SkyblockProfile {
 
         if (totalInterest > 0) {
             this.bankCoins += totalInterest;
+            if (this.bankTransactions == null) this.bankTransactions = new ArrayList<>();
             this.bankTransactions.add(new BankTransaction(
                 System.currentTimeMillis(),
                 totalInterest,
@@ -266,7 +315,8 @@ public class SkyblockProfile {
     }
 
     public void registerMinionCraft(SkyblockPlayer player, String minionId) {
-        String canonicalId = minionId.toUpperCase();
+        if (minionId == null) return;
+        String canonicalId = minionId.toUpperCase(Locale.ROOT);
         if (!canonicalId.matches(".*_(MINION|GENERATOR)_\\d+")) {
             return;
         }
@@ -281,7 +331,9 @@ public class SkyblockProfile {
             try {
                 int lastUnderscore = canonicalId.lastIndexOf('_');
                 tierVal = Integer.parseInt(canonicalId.substring(lastUnderscore + 1));
-            } catch (Exception ignored) {}
+            } catch (RuntimeException e) {
+                LOGGER.debug("Could not parse minion tier from '{}': {}", canonicalId, e.toString());
+            }
             
             SkyblockItem item = ItemRegistry.getItem(canonicalId);
             if (item != null) {

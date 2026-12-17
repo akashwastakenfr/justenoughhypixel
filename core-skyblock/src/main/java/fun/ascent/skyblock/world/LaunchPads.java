@@ -87,15 +87,21 @@ public final class LaunchPads {
             }
             if (!onPad) continue;
 
-            COOLDOWNS.put(player.getUuid(), System.currentTimeMillis() + COOLDOWN_MS);
-            player.playSound(Sound.sound(Key.key("entity.firework_rocket.launch"), Sound.Source.PLAYER, 1f, 1f));
-            player.setVelocity(pos.direction().mul(1.5).withY(0.8));
-
-            String targetServer = ServerLookup.findAnyByPrefix(pad.targetPrefix());
+            String targetServer;
+            try {
+                targetServer = ServerLookup.findAnyByPrefix(pad.targetPrefix());
+            } catch (RuntimeException e) {
+                targetServer = null;
+            }
             if (targetServer == null) {
+                COOLDOWNS.put(player.getUuid(), System.currentTimeMillis() + 1_500L);
                 player.sendMessage(text("<red>" + pad.displayName() + " is currently offline!"));
                 return;
             }
+
+            COOLDOWNS.put(player.getUuid(), System.currentTimeMillis() + COOLDOWN_MS);
+            player.playSound(Sound.sound(Key.key("entity.firework_rocket.launch"), Sound.Source.PLAYER, 1f, 1f));
+            player.setVelocity(pos.direction().mul(1.5).withY(0.8));
 
             SkyblockProfile profile = player.getActiveProfile();
             if (profile != null) {

@@ -53,7 +53,8 @@ public class AspectOfTheDragon implements ItemDefinition {
             if (len > 0.001) {
                 mob.setVelocity(new Vec(dx / len * 1.4, 0.7, dz / len * 1.4));
             }
-            mob.damage(new Damage(DamageType.MAGIC, player, player, player.getPosition(), 12000f));
+            float abilityHit = (float) fun.ascent.skyblock.player.combat.CombatCalculator.abilityDamage(player, 12000.0);
+            mob.damage(new Damage(DamageType.MAGIC, player, player, player.getPosition(), abilityHit));
         }
     }
 }

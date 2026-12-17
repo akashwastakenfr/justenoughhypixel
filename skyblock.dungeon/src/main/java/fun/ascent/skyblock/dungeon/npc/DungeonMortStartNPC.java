@@ -43,10 +43,8 @@ public record DungeonMortStartNPC(Instance instance, Pos position, DungeonInstan
                 sp.sendMessage(fun.ascent.common.StringUtility.text("<yellow>The dungeon is already in progress!"));
                 return;
             }
+            // Hypixel-style ready menu (class + player heads + auto ready-up).
             DungeonReadyMenu.open(sp, dungeon);
-            sp.playSound(net.kyori.adventure.sound.Sound.sound(
-                    net.kyori.adventure.key.Key.key("entity.experience_orb.pickup"),
-                    net.kyori.adventure.sound.Sound.Source.PLAYER, 0.7f, 1.4f));
         }
     }
 }

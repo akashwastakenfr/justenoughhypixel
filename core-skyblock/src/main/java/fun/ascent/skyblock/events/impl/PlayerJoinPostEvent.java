@@ -39,6 +39,10 @@ public class PlayerJoinPostEvent extends SEvent<PlayerSpawnEvent> {
         e.getPlayer().setGameMode(GameMode.SURVIVAL);
         if (e.getPlayer() instanceof SkyblockPlayer effectPlayer) {
             effectPlayer.restorePersistedEffects();
+            fun.ascent.skyblock.accessories.AccessoryManager.reapply(effectPlayer);
+            fun.ascent.skyblock.pets.PetManager.onJoin(effectPlayer);
+            effectPlayer.syncVanillaHealth();
+            effectPlayer.updatePlayer();
             fun.ascent.skyblock.cmds.impl.SkinCommand.applySavedSkin(effectPlayer);
         }
         if(e.isFirstSpawn()){

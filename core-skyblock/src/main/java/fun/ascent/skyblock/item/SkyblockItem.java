@@ -182,6 +182,9 @@ public class SkyblockItem {
         if (ItemNBT.hasArtOfPeace(itemStack)) {
             builder.artOfPeace(true);
         }
+        if (ItemNBT.hasBookOfStats(itemStack)) {
+            builder.bookOfStats(true);
+        }
 
         String modifier = ItemNBT.getModifier(itemStack);
         if (modifier != null) {
@@ -332,6 +335,9 @@ public class SkyblockItem {
         if (artOfPeace) {
             tag.putByte("art_of_peace", (byte) 1);
         }
+        if (bookOfStats) {
+            tag.putByte("book_of_stats", (byte) 1);
+        }
 
         if (modifier != null && !modifier.isEmpty()) {
             tag.putString("modifier", modifier.toLowerCase(Locale.ROOT));
@@ -365,7 +371,8 @@ public class SkyblockItem {
             lore.add("<dark_gray>Lava Rod");
         }
 
-        if (AnvilCombinableRegistry.isAnvilCombinable(itemId)) {
+        boolean enchantedBook = material == Material.ENCHANTED_BOOK;
+        if (AnvilCombinableRegistry.isAnvilCombinable(itemId) || enchantedBook) {
             lore.add("<dark_gray>Combinable in Anvil");
         }
 
@@ -480,6 +487,22 @@ public class SkyblockItem {
             lore.add("");
         }
 
+        if (enchantedBook && !enchantments.isEmpty()) {
+            for (Map.Entry<String, Integer> entry : enchantments.entrySet()) {
+                EnchantmentRegistry reg = EnchantmentRegistry.fromDisplayName(entry.getKey());
+                if (reg == null) reg = EnchantmentRegistry.fromKey(entry.getKey());
+                if (reg == null) continue;
+                int lvl = Math.max(1, entry.getValue());
+                for (String line : fun.ascent.common.StringUtility.splitByWordAndLength(
+                        reg.getEnchantment().getDescription(lvl), 32)) {
+                    lore.add("<gray>" + line);
+                }
+                int cost = reg.getEnchantment().getLevelCosts().getOrDefault(lvl, -1);
+                if (cost > 0) lore.add("<dark_gray>Enchantment Cost: <green>" + cost + " XP Levels");
+                lore.add("");
+            }
+        }
+
         for (ItemAbility ability : abilities) {
             lore.addAll(ability.buildLore());
             lore.add("");
@@ -548,6 +571,7 @@ public class SkyblockItem {
     }
 
     public boolean hasArtOfPeace() { return artOfPeace; }
+    public boolean hasBookOfStats() { return bookOfStats; }
 
     public Map<Stats, Double> getTotalStats() {
         Map<Stats, Double> total = new EnumMap<>(Stats.class);

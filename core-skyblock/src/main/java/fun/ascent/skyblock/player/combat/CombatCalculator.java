@@ -11,9 +11,10 @@ import net.minestom.server.item.ItemStack;
 public class CombatCalculator {
 
     public static CombatResult playerHitsMob(SkyblockPlayer player, SkyblockMobEntity mob, ItemStack held, boolean isFirstHit) {
-        double weaponDamage = playerStat(player, Stats.DAMAGE);
+        // Base damage (1 bare hand + weapon DAMAGE stat, already summed in Stats.DAMAGE)
+        double weaponDamage = Math.max(0.0, playerStat(player, Stats.DAMAGE));
         double strength = playerStat(player, Stats.STRENGTH);
-        double critChance = playerStat(player, Stats.CRITICAL_CHANCE);
+        double critChance = Math.max(0.0, Math.min(100.0, playerStat(player, Stats.CRITICAL_CHANCE)));
         double critDamage = playerStat(player, Stats.CRITICAL_DAMAGE);
         double defense = mob.baseStat(Stats.DEFENSE);
 
@@ -22,13 +23,16 @@ public class CombatCalculator {
             critDamage += (criticalLevel * 10.0);
         }
 
-        boolean isCrit = Math.random() * 100.0 <= critChance;
+        boolean isCrit = critChance >= 100.0 || Math.random() * 100.0 < critChance;
 
-        double strengthMultiplier = 1.0 + strength / 100.0;
-        double critMultiplier = isCrit ? 1.0 + critDamage / 100.0 : 1.0;
-
-        double damage = weaponDamage * strengthMultiplier * critMultiplier;
         double enchantBoost = 0.0;
+        // Combat skill: +0.04 additive damage multiplier (4%) per Combat level.
+        try {
+            if (player.getSkillData() != null) {
+                int combatLevel = player.getSkillData().getLevel(fun.ascent.skyblock.player.skill.SkillType.COMBAT);
+                if (combatLevel > 0) enchantBoost += combatLevel * 0.04;
+            }
+        } catch (Exception ignored) {}
 
         int sharpnessLevel = EnchantmentNBT.getEnchantmentLevel(held, EnchantmentRegistry.SHARPNESS);
         if (sharpnessLevel > 0) {
@@ -105,32 +109,75 @@ public class CombatCalculator {
             enchantBoost += (impalingLevel * 0.12);
         }
 
-        damage *= (1.0 + enchantBoost);
-
         int lethalityLevel = EnchantmentNBT.getEnchantmentLevel(held, EnchantmentRegistry.LETHALITY);
         if (lethalityLevel > 0) {
             int stacks = CombatListener.incrementLethality(mob.getUuid());
-            double defenseReduction = stacks * lethalityLevel * 0.03;
+            double defenseReduction = Math.min(1.0, stacks * lethalityLevel * 0.03);
             defense *= (1.0 - defenseReduction);
         }
 
-        if (defense > 0) {
-            damage *= 1.0 - (defense / (defense + 100.0));
-        }
-
-        return new CombatResult(Math.max(1.0, damage), isCrit);
+        double damage = computeMeleeDamage(weaponDamage, strength, critDamage, isCrit, defense, enchantBoost);
+        return new CombatResult(damage, isCrit);
     }
 
+    /**
+     * Hypixel melee damage formula:
+     * damage = (5 + weapon damage) * (1 + Strength/100) * critMultiplier
+     *          * (1 + additive bonuses) * (1 - Defense/(Defense+100)).
+     */
+    public static double computeMeleeDamage(double baseDamage, double strength,
+                                            double critDamage, boolean isCrit,
+                                            double targetDefense, double enchantBoost) {
+        // Hypixel: (5 + WeaponDamage) * (1 + Strength/100) * crit * additive * defense
+        double damage = (5.0 + Math.max(0.0, baseDamage)) * (1.0 + strength / 100.0);
+        if (isCrit) damage *= 1.0 + critDamage / 100.0;
+        damage *= 1.0 + enchantBoost;
+        damage = applyDefenseReduction(damage, targetDefense);
+        return Math.max(1.0, damage);
+    }
+
+    /** Defense reduction: damage * (1 - Defense/(Defense+100)) = damage * 100/(Defense+100). */
+    public static double applyDefenseReduction(double damage, double defense) {
+        if (defense <= 0) return damage;
+        return damage * (1.0 - defense / (defense + 100.0));
+    }
+
+    /** True Defense reduction applies only to True Damage: damage * (1 - TD/(TD+100)). */
+    public static double applyTrueDefenseReduction(double trueDamage, double trueDefense) {
+        if (trueDefense <= 0) return trueDamage;
+        return trueDamage * (1.0 - trueDefense / (trueDefense + 100.0));
+    }
+
+    /** Ability Damage multiplies ability base damage: base * (1 + AbilityDamage/100). */
+    public static double applyAbilityDamage(double baseAbilityDamage, double abilityDamage) {
+        return Math.max(0.0, baseAbilityDamage) * (1.0 + Math.max(0.0, abilityDamage) / 100.0);
+    }
+
+    public static double abilityDamage(SkyblockPlayer player, double baseAbilityDamage) {
+        return applyAbilityDamage(baseAbilityDamage, playerStat(player, Stats.ABILITY_DAMAGE));
+    }
+
+    /**
+     * Hypixel ability damage:
+     * base * (1 + Intelligence/100 * abilityScaling) * (1 + AbilityDamage/100).
+     */
+    public static double abilityDamage(SkyblockPlayer player, double baseAbilityDamage, double abilityScaling) {
+        double intelligence = Math.max(0.0, playerStat(player, Stats.INTELLIGENCE));
+        double withInt = Math.max(0.0, baseAbilityDamage) * (1.0 + intelligence / 100.0 * abilityScaling);
+        return applyAbilityDamage(withInt, playerStat(player, Stats.ABILITY_DAMAGE));
+    }
+
+    /** Regular mob hit reduced by Defense plus any True Damage stat reduced by True Defense. */
     public static CombatResult mobHitsPlayer(SkyblockMobEntity mob, SkyblockPlayer player) {
-        double mobDamage = mob.baseStat(Stats.DAMAGE);
         double defense = playerStat(player, Stats.DEFENSE);
-
-        double damage = mobDamage;
-        if (defense > 0) {
-            damage *= 1 - (defense / (defense + 100));
+        double trueDefense = playerStat(player, Stats.TRUE_DEFENSE);
+        double regular = applyDefenseReduction(Math.max(0.0, mob.baseStat(Stats.DAMAGE)), defense);
+        double truePart = applyTrueDefenseReduction(Math.max(0.0, mob.baseStat(Stats.TRUE_DAMAGE)), trueDefense);
+        double total = regular + truePart;
+        if (mob.baseStat(Stats.DAMAGE) > 0 || mob.baseStat(Stats.TRUE_DAMAGE) > 0) {
+            total = Math.max(1.0, total);
         }
-
-        return new CombatResult(Math.max(1, damage), false);
+        return new CombatResult(total, false);
     }
 
     private static double getSharpnessBoost(int level) {

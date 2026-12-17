@@ -17,11 +17,8 @@ import net.minestom.server.item.Material;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
 
 import static fun.ascent.common.StringUtility.text;
 
@@ -220,10 +217,34 @@ public final class DungeonFloorMenu {
             "§7up cracked walls and crypts!"
     );
 
-    private static final Set<UUID> AUTO_READY = new HashSet<>();
-    private static final Map<UUID, String> SELECTED_CLASS = new HashMap<>();
+    // Shared with skyblock.dungeon's DungeonReadyMenu through JVM system
+    // properties (core-skyblock cannot depend on the skyblock.dungeon module).
+    private static final String READY_CLASS_KEY_PREFIX = "ascent.dungeon.selected_class.";
+    private static final String READY_AUTO_KEY_PREFIX = "ascent.dungeon.auto_ready.";
 
     private DungeonFloorMenu() {}
+
+    /** Selected dungeon class shared with DungeonReadyMenu, or "None". */
+    private static String selectedClass(SkyblockPlayer player) {
+        String value = System.getProperty(READY_CLASS_KEY_PREFIX + player.getUuid());
+        return value == null || value.isBlank() ? "None" : value;
+    }
+
+    private static void setSelectedClass(SkyblockPlayer player, String className) {
+        System.setProperty(READY_CLASS_KEY_PREFIX + player.getUuid(), className);
+    }
+
+    private static boolean isAutoReady(SkyblockPlayer player) {
+        return "true".equals(System.getProperty(READY_AUTO_KEY_PREFIX + player.getUuid()));
+    }
+
+    private static void setAutoReady(SkyblockPlayer player, boolean autoReady) {
+        if (autoReady) {
+            System.setProperty(READY_AUTO_KEY_PREFIX + player.getUuid(), "true");
+        } else {
+            System.clearProperty(READY_AUTO_KEY_PREFIX + player.getUuid());
+        }
+    }
 
     private static List<String> buildClassLore(List<String> stats, List<String> passives,
                                                 List<String> orbAbilities, List<String> ghostAbilities) {
@@ -296,7 +317,7 @@ public final class DungeonFloorMenu {
                 "§eClick to browse!"
         ));
         inv.setItemStack(49, DungeonMenuItems.closeButton());
-        boolean auto = AUTO_READY.contains(player.getUuid());
+        boolean auto = isAutoReady(player);
         inv.setItemStack(50, DungeonMenuItems.stack(
                 "§aToggle Auto Ready Up",
                 auto ? Material.LIME_STAINED_GLASS : Material.RED_STAINED_GLASS,
@@ -355,8 +376,7 @@ public final class DungeonFloorMenu {
                 return;
             }
             if (slot == 50) {
-                boolean now = !AUTO_READY.contains(player.getUuid());
-                if (now) AUTO_READY.add(player.getUuid()); else AUTO_READY.remove(player.getUuid());
+                setAutoReady(player, !isAutoReady(player));
                 player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.PLAYER, 1f, 1f));
                 open(player, currentMaster);
                 return;
@@ -378,10 +398,6 @@ public final class DungeonFloorMenu {
         });
 
         player.openInventory(inv);
-    }
-
-    private static String selectedClass(SkyblockPlayer player) {
-        return SELECTED_CLASS.getOrDefault(player.getUuid(), "Berserk");
     }
 
     /** Wiki-matching 4-row "Dungeon Classes" menu (classes 11-15, Go Back 30, Close 31). */
@@ -411,7 +427,7 @@ public final class DungeonFloorMenu {
             }
             for (int i = 0; i < CLASS_SLOTS.length; i++) {
                 if (CLASS_SLOTS[i] == slot) {
-                    SELECTED_CLASS.put(player.getUuid(), CLASS_IDS[i]);
+                    setSelectedClass(player, CLASS_IDS[i]);
                     player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.PLAYER, 1f, 1.2f));
                     player.sendMessage(text("<green>Selected dungeon class: <aqua>" + CLASS_IDS[i]));
                     open(player, masterMode);

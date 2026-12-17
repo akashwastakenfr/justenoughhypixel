@@ -59,28 +59,34 @@ public final class ActionBarManager {
         // configuration/login (profile load runs before the player spawns).
         if (!player.isOnline() || player.getInstance() == null) return;
         try {
-            sendDisplay(player);
-        } catch (IllegalStateException ignored) {
+            double maxHp = player.maxStat(HEALTH);
+            double def = player.playerStat(DEFENSE);
+            double maxMana = player.maxMana();
+            sendDisplay(player, maxHp, def, maxMana);
+        } catch (Exception ignored) {
             // Connection may be switching server state; the next scheduled tick retries.
         }
     }
 
-    private static void sendDisplay(SkyblockPlayer player) {
-        ActionBar bar = ActionBar.of(player.getUuid());
+    /** Cached-stat variant used by updatePlayer so stats are computed once per tick. */
+    public static void refreshDisplay(SkyblockPlayer player, double maxHp, double def, double maxMana) {
+        if (player == null || player.getActiveProfileData() == null) return;
+        if (!player.isOnline() || player.getInstance() == null) return;
+        try {
+            sendDisplay(player, maxHp, def, maxMana);
+        } catch (Exception ignored) {
+        }
+    }
 
+    private static void sendDisplay(SkyblockPlayer player, double maxHp, double def, double maxMana) {
+        ActionBar bar = ActionBar.of(player.getUuid());
         double hp = player.getCurrentHealth();
-        double maxHp = player.maxStat(HEALTH);
-        double def = player.playerStat(DEFENSE);
-        double vit = player.playerStat(VITALITY);
         double mana = player.getCurrentMana();
-        double maxMana = player.maxMana();
 
         bar.setDefault(ActionBar.Section.HEALTH,
                 "<red>" + Math.round(hp) + "/" + Math.round(maxHp) + "❤");
         bar.setDefault(ActionBar.Section.DEFENSE,
                 def == 0 ? "" : "<green>" + Math.round(def) + "❈ Defense");
-        bar.setDefault(ActionBar.Section.VITALITY,
-                "<dark_red>" + Math.round(vit) + "/" + Math.round(vit) + " Vitality");
         bar.setDefault(ActionBar.Section.MANA,
                 "<aqua>" + Math.round(mana) + "/" + Math.round(maxMana) + "✎ Mana");
 
@@ -95,15 +101,19 @@ public final class ActionBarManager {
                 if (player.getActiveProfileData() == null) continue;
 
                 double max = player.maxStat(HEALTH);
-                if (player.getCurrentHealth() >= max) continue;
+                boolean godActive = player.isGodPotionActive() && !player.isGodPotionSuspended();
+                if (player.getCurrentHealth() >= max && !godActive) continue;
 
-                double heal = 1.5 + (max * 0.01);
-                if (player.isGodPotionActive() && !player.isGodPotionSuspended()) {
-                    heal += 45.0 * 1.5; // God Potion: +45 HP/s (loop runs every 1.5s)
+                double regenMult = Math.max(0.0, player.playerStat(HEALTH_REGEN) / 100.0);
+                double vitalityMult = Math.max(0.0, player.playerStat(VITALITY) / 100.0);
+                // Hypixel natural regen: (MaxHealth/100 + 1.5) * HealthRegen/100 * Vitality/100 per second.
+                double heal = (1.5 + (max * 0.01)) * regenMult * vitalityMult;
+                if (godActive) {
+                    heal += 45.0; // God Potion Healing IX: +45 HP/s
                 }
                 player.addHealth(heal);
             }
-            return TaskSchedule.tick(30);
+            return TaskSchedule.tick(20);
         }, ExecutionType.TICK_END);
     }
 

@@ -77,11 +77,48 @@ public final class EnchantmentNBT {
             }
         }
 
-        return builder.build().buildItemStack(player, false);
+        ItemStack rebuilt = builder.build().buildItemStack(player, false);
+        return mergePreservedData(stack, rebuilt);
+    }
+
+    /** Keeps unknown custom_data keys, uuid/timestamp and nested enchantments across rebuilds. */
+    private static ItemStack mergePreservedData(ItemStack original, ItemStack rebuilt) {
+        if (original == null || original.isAir() || rebuilt == null || rebuilt.isAir()) return rebuilt;
+        CustomData originalData = original.get(DataComponents.CUSTOM_DATA);
+        CustomData rebuiltData = rebuilt.get(DataComponents.CUSTOM_DATA);
+        if (originalData == null) return rebuilt;
+        CompoundBinaryTag orig = originalData.nbt();
+        CompoundBinaryTag base = rebuiltData == null ? CompoundBinaryTag.empty() : rebuiltData.nbt();
+        CompoundBinaryTag.Builder root = CompoundBinaryTag.builder().put(base);
+        for (String key : orig.keySet()) {
+            if (!base.contains(key)) root.put(key, orig.get(key));
+        }
+        if (orig.contains("uuid") && base.contains("uuid")) {
+            root.put("uuid", orig.get("uuid"));
+            if (orig.contains("timestamp")) root.put("timestamp", orig.get("timestamp"));
+        }
+        if (orig.contains("enchantments") && base.contains("enchantments")) {
+            CompoundBinaryTag oldEnch = orig.getCompound("enchantments");
+            CompoundBinaryTag newEnch = base.getCompound("enchantments");
+            CompoundBinaryTag.Builder ench = CompoundBinaryTag.builder().put(newEnch);
+            for (String key : oldEnch.keySet()) {
+                if (!newEnch.contains(key)) ench.put(key, oldEnch.get(key));
+            }
+            root.put("enchantments", ench.build());
+        }
+        ItemStack result = rebuilt.with(DataComponents.CUSTOM_DATA, new CustomData(root.build()));
+        if (orig.contains("custom_name") && original.get(DataComponents.CUSTOM_NAME) != null) {
+            result = result.with(DataComponents.CUSTOM_NAME, original.get(DataComponents.CUSTOM_NAME));
+        }
+        return result;
     }
 
     public static ItemStack applyEnchantment(ItemStack stack, SkyblockPlayer player, EnchantmentRegistry registry, int level) {
         Map<String, Integer> enchantments = new LinkedHashMap<>(getEnchantments(stack));
+        // Hypixel's Enchantment Table replaces conflicting enchants automatically.
+        for (EnchantmentRegistry conflict : EnchantmentRegistry.conflictsFor(registry)) {
+            enchantments.remove(conflict.getKey());
+        }
         enchantments.put(registry.getKey(), level);
         return setEnchantments(stack, player, enchantments);
     }

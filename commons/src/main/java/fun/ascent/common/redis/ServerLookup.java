@@ -18,6 +18,7 @@ public final class ServerLookup {
     private ServerLookup() {}
 
     public static List<ServerPing> findByPrefix(String prefix) {
+        if (prefix == null || !RedisManager.isInitialized()) return Collections.emptyList();
         try (Jedis jedis = RedisManager.get().getResource()) {
             List<ServerPing> result = new ArrayList<>();
             for (String key : jedis.keys(RedisManager.SERVERS_KEY_PREFIX + prefix + "*")) {
@@ -33,7 +34,7 @@ public final class ServerLookup {
             // Sort by name for consistent ordering
             result.sort(Comparator.comparing(ServerPing::serverName));
             return result;
-        } catch (JedisException e) {
+        } catch (JedisException | IllegalStateException e) {
             System.err.println("[ServerLookup] Redis error: " + e.getMessage());
             return Collections.emptyList();
         }

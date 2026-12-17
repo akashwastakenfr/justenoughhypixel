@@ -1,5 +1,13 @@
 package fun.ascent.skyblock.item.items;
 
+import fun.ascent.skyblock.item.items.accessories.BatPersonTalisman;
+import fun.ascent.skyblock.item.items.accessories.FireTalisman;
+import fun.ascent.skyblock.item.items.accessories.HealingAccessories;
+import fun.ascent.skyblock.item.items.accessories.IntimidationAccessories;
+import fun.ascent.skyblock.item.items.accessories.LavaTalisman;
+import fun.ascent.skyblock.item.items.accessories.NightVisionCharm;
+import fun.ascent.skyblock.item.items.accessories.SpeedAccessories;
+import fun.ascent.skyblock.item.items.accessories.ZombieAccessories;
 import fun.ascent.skyblock.item.items.armor.EndArmor;
 import fun.ascent.skyblock.item.items.armor.NecronArmor;
 import fun.ascent.skyblock.item.items.armor.WitherArmor;
@@ -10,6 +18,7 @@ import fun.ascent.skyblock.item.items.belt.AdaptiveBelt;
 import fun.ascent.skyblock.item.items.belt.EnderBelt;
 import fun.ascent.skyblock.item.items.belt.StarredAdaptiveBelt;
 import fun.ascent.skyblock.item.items.bows.JujuShortbow;
+import fun.ascent.skyblock.item.items.bows.LastBreath;
 import fun.ascent.skyblock.item.items.bows.Terminator;
 import fun.ascent.skyblock.item.items.cloak.EnderCloak;
 import fun.ascent.skyblock.item.items.cloak.ShadowAssassinCloak;
@@ -36,9 +45,16 @@ import fun.ascent.skyblock.item.items.swords.AspectOfTheDragon;
 import fun.ascent.skyblock.item.items.swords.AspectOfTheEnd;
 import fun.ascent.skyblock.item.items.swords.AspectOfTheJerry;
 import fun.ascent.skyblock.item.items.swords.AspectOfTheVoid;
+import fun.ascent.skyblock.item.items.swords.Conjuring;
+import fun.ascent.skyblock.item.items.swords.DarkClaymore;
+import fun.ascent.skyblock.item.items.swords.DreadlordSword;
 import fun.ascent.skyblock.item.items.swords.GiantsSword;
 import fun.ascent.skyblock.item.items.swords.Hyperion;
+import fun.ascent.skyblock.item.items.swords.LividDagger;
 import fun.ascent.skyblock.item.items.swords.RogueSword;
+import fun.ascent.skyblock.item.items.swords.ShadowFury;
+import fun.ascent.skyblock.item.items.swords.SilentDeath;
+import fun.ascent.skyblock.item.items.swords.SpiritSceptre;
 import fun.ascent.skyblock.item.items.tools.VanillaFishingRod;
 
 import java.util.ArrayList;
@@ -63,12 +79,20 @@ public final class ItemCatalog {
         items.add(new AspectOfTheEnd());
         items.add(new AspectOfTheJerry());
         items.add(new AspectOfTheVoid());
+        items.add(new Conjuring());
+        items.add(new DarkClaymore());
+        items.add(new DreadlordSword());
         items.add(new GiantsSword());
         items.add(new Hyperion());
+        items.add(new LividDagger());
         items.add(new RogueSword());
+        items.add(new ShadowFury());
+        items.add(new SilentDeath());
+        items.add(new SpiritSceptre());
 
         // ── Bows ────────────────────────────────────────────────────────
         items.add(new JujuShortbow());
+        items.add(new LastBreath());
         items.add(new Terminator());
 
         // ── Armor ───────────────────────────────────────────────────────
@@ -86,6 +110,35 @@ public final class ItemCatalog {
         items.add(new WitherArmor.WitherBoots());
         items.add(new DiamondNecronHead());
 
+        // ── Dungeon armor sets (registered after legacy Necron/Wither so full-stat definitions win) ──
+        items.addAll(fun.ascent.skyblock.item.items.armor.dungeon.ShadowAssassinArmor.all());
+        items.addAll(fun.ascent.skyblock.item.items.armor.dungeon.WitherArmorSets.all());
+        items.addAll(fun.ascent.skyblock.item.items.armor.dungeon.AdaptiveArmor.all());
+        items.add(new fun.ascent.skyblock.item.items.armor.dungeon.BonzoMask());
+        items.addAll(fun.ascent.skyblock.item.items.armor.dungeon.SpiritGear.all());
+        items.addAll(fun.ascent.skyblock.item.items.armor.dungeon.SkeletonArmor.all());
+        items.addAll(fun.ascent.skyblock.item.items.armor.dungeon.ZombieArmor.all());
+        items.addAll(fun.ascent.skyblock.item.items.armor.dungeon.HeavyArmor.all());
+        items.addAll(fun.ascent.skyblock.item.items.armor.dungeon.BouncyArmor.all());
+        items.addAll(fun.ascent.skyblock.item.items.armor.dungeon.SkeletorArmor.all());
+        items.addAll(fun.ascent.skyblock.item.items.armor.dungeon.MenderHelmets.all());
+        items.addAll(fun.ascent.skyblock.item.items.armor.dungeon.DungeonGoggles.all());
+        items.add(new fun.ascent.skyblock.item.items.armor.dungeon.SniperHelmet());
+
+        // ── Dungeon weapons ─────────────────────────────────────────────
+        items.addAll(fun.ascent.skyblock.item.items.swords.dungeon.WitherBlades.all());
+        items.add(new fun.ascent.skyblock.item.items.swords.dungeon.FlowerOfTruth());
+        items.add(new fun.ascent.skyblock.item.items.swords.dungeon.FelSword());
+        items.add(new fun.ascent.skyblock.item.items.swords.dungeon.AdaptiveBlade());
+        items.add(new fun.ascent.skyblock.item.items.swords.dungeon.BonzoStaff());
+        items.add(new fun.ascent.skyblock.item.items.swords.dungeon.SpiritSword());
+        items.add(new fun.ascent.skyblock.item.items.swords.dungeon.NecromancerSword());
+        items.add(new fun.ascent.skyblock.item.items.swords.dungeon.ZombieCommanderWhip());
+        items.add(new fun.ascent.skyblock.item.items.swords.dungeon.SoulstealerBow());
+        items.add(new fun.ascent.skyblock.item.items.swords.dungeon.MachineGunShortbow());
+        items.add(new fun.ascent.skyblock.item.items.swords.dungeon.SniperBow());
+        items.add(new fun.ascent.skyblock.item.items.swords.dungeon.EarthenBlade());
+
         // ── Accessories & equipment ─────────────────────────────────────
         items.add(new AdaptiveBelt());
         items.add(new EnderBelt());
@@ -97,6 +150,23 @@ public final class ItemCatalog {
         items.add(new SoulweaverGloves());
         items.add(new EnderNecklace());
 
+        // ── Talismans / Accessory Bag (accessories package) ─────────────
+        items.add(new ZombieAccessories.Talisman());
+        items.add(new ZombieAccessories.Ring());
+        items.add(new ZombieAccessories.Artifact());
+        items.add(new SpeedAccessories.Talisman());
+        items.add(new SpeedAccessories.Ring());
+        items.add(new SpeedAccessories.Artifact());
+        items.add(new IntimidationAccessories.Talisman());
+        items.add(new IntimidationAccessories.Ring());
+        items.add(new IntimidationAccessories.Artifact());
+        items.add(new HealingAccessories.Talisman());
+        items.add(new HealingAccessories.Ring());
+        items.add(new FireTalisman());
+        items.add(new LavaTalisman());
+        items.add(new NightVisionCharm());
+        items.add(new BatPersonTalisman());
+
         // ── Consumables & potions ───────────────────────────────────────
         items.add(new BoosterCookie());
         items.add(new FarmingTalisman());
@@ -105,6 +175,14 @@ public final class ItemCatalog {
         for (int tier = 1; tier <= 7; tier++) {
             items.add(new DungeonPotionItem(tier));
         }
+        items.add(new fun.ascent.skyblock.item.items.brewing.BrewingPotionItem());
+        items.add(new fun.ascent.skyblock.item.items.brewing.EnchantedRedstone());
+        items.add(new fun.ascent.skyblock.item.items.brewing.EnchantedGlowstoneDust());
+        items.add(new fun.ascent.skyblock.item.items.brewing.EnchantedRedstoneLamp());
+        items.add(new fun.ascent.skyblock.item.items.brewing.EnchantedGlowstone());
+        items.add(new fun.ascent.skyblock.item.items.brewing.BookOfStats());
+        items.add(new fun.ascent.skyblock.item.items.brewing.TheArtOfPeace());
+        items.add(new fun.ascent.skyblock.item.items.brewing.FumingPotatoBook());
         items.add(new McgrubberBurger());
         items.add(new MetaphysicalSerum());
         items.add(new RawSoulflow());

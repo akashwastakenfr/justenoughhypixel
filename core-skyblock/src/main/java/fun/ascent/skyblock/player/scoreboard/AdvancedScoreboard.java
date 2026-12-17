@@ -59,26 +59,27 @@ public class AdvancedScoreboard {
         blocks.add(new CalendarBlock());
         blocks.add(new LocationBlock());
         blocks.add(new EconomyBlock());
+        blocks.add(new StatsBlock());
         blocks.add(new ObjectiveBlock());
         blocks.add(new FooterBlock());
     }
 
+    private static final java.time.format.DateTimeFormatter DATE_FMT = java.time.format.DateTimeFormatter.ofPattern("MM/dd/yy");
+    private static final java.time.format.DateTimeFormatter TIME_FMT = java.time.format.DateTimeFormatter.ofPattern("hh:mm a");
+
     public void update() {
+        update(ScoreboardSnapshot.capture(player));
+    }
+
+    public void update(ScoreboardSnapshot snapshot) {
         tickCount++;
         sidebar.setTitle(MiniMessage.miniMessage().deserialize(TITLE_ANIMATION[tickCount % TITLE_ANIMATION.length]));
 
-        List<String> renderedLines = new ArrayList<>();
-
-        for (ScoreboardBlock block : blocks) {
-            try {
-                List<String> lines = block.render(player);
-                if (lines != null) {
-                    renderedLines.addAll(lines);
-                }
-            } catch (Exception e) {
-                System.err.println("Error in block " + block.getClass().getSimpleName());
-                e.printStackTrace();
-            }
+        List<String> renderedLines;
+        if (snapshot.dungeon != null) {
+            renderedLines = renderDungeonLines(snapshot);
+        } else {
+            renderedLines = renderNormalLines(snapshot);
         }
 
         while (renderedLines.size() > 15) {
@@ -106,6 +107,67 @@ public class AdvancedScoreboard {
         lastLineCount = renderedLines.size();
     }
 
+    private List<String> renderNormalLines(ScoreboardSnapshot snapshot) {
+        List<String> renderedLines = new ArrayList<>();
+        int footerIndex = blocks.size() - 1;
+
+        for (int bi = 0; bi < blocks.size(); bi++) {
+            ScoreboardBlock block = blocks.get(bi);
+            try {
+                List<String> lines;
+                if (block instanceof StatsBlock) lines = snapshot.statsLines();
+                else if (block instanceof EconomyBlock) lines = snapshot.economyLines();
+                else if (block instanceof LocationBlock) lines = snapshot.locationLines();
+                else lines = block.render(player);
+                if (lines == null) continue;
+                if (bi == footerIndex) {
+                    renderedLines.addAll(lines);
+                } else {
+                    renderedLines.addAll(lines);
+                    // Keep room for the footer line.
+                    while (renderedLines.size() > 14) {
+                        renderedLines.removeLast();
+                    }
+                }
+            } catch (Exception e) {
+                System.err.println("Error in block " + block.getClass().getSimpleName());
+            }
+        }
+        return renderedLines;
+    }
+
+    private List<String> renderDungeonLines(ScoreboardSnapshot snapshot) {
+        DungeonSidebarInfo info = snapshot.dungeon;
+        List<String> lines = new ArrayList<>();
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        lines.add("<gray>" + now.format(DATE_FMT) + " <dark_gray>| <white>" + now.format(TIME_FMT));
+        lines.add("<gray> ⏣ <red>The Catacombs <gray>(" + info.floorShortName() + ")");
+        lines.add("<gray>Keys: <red>■ <white>" + info.bloodKeys() + " <dark_gray>■ <white>" + info.witherKeys());
+        long totalSeconds = info.elapsedSeconds();
+        long minutes = totalSeconds / 60;
+        long seconds = totalSeconds % 60;
+        lines.add("<gray>Time Elapsed: <green>" + minutes + "m " + seconds + "s");
+        lines.add("<gray>Cleared: <gold>" + info.clearedPercent() + "% <dark_gray>(" + info.clearedRooms() + ")");
+        lines.add("");
+        List<DungeonSidebarInfo.Member> members = info.members();
+        if (members.isEmpty()) {
+            lines.add("<aqua>[M] <white>" + player.getUsername() + " <dark_red>" + Math.round(snapshot.hp) + "❤");
+        } else {
+            int shown = 0;
+            for (DungeonSidebarInfo.Member member : members) {
+                if (lines.size() >= 14) break;
+                lines.add("<aqua>[" + member.classLetter() + "] <white>" + member.name()
+                        + " <dark_red>" + Math.round(member.health()) + "❤");
+                shown++;
+            }
+            if (shown == 0) {
+                lines.add("<aqua>[M] <white>" + player.getUsername() + " <dark_red>" + Math.round(snapshot.hp) + "❤");
+            }
+        }
+        lines.add("<yellow>mc.hypixel.fun</yellow>");
+        return lines;
+    }
+
     public void destroy() {
         sidebar.removeViewer(player);
     }
@@ -115,7 +177,7 @@ public class AdvancedScoreboard {
         @Override
         public List<String> render(SkyblockPlayer player) {
             String serverName = System.getenv().getOrDefault("ASCENT_SERVER_NAME", "hub-1");
-            return List.of("<gray>" + LocalDate.now().format(formatter) + " <dark_gray>" + serverName, "");
+            return List.of("<gray>" + LocalDate.now().format(formatter) + " <dark_gray>| <white>" + serverName);
         }
     }
 
@@ -124,10 +186,15 @@ public class AdvancedScoreboard {
         public List<String> render(SkyblockPlayer player) {
             Calendar.SkyBlockTime time = Calendar.getCachedTime();
             if (time == null) return List.of("<gray>Loading...");
-            return List.of(
-                    "<white> " + time.getMonthName() + " " + time.getOrdinalDay() + "</white>",
-                    "<gray> " + time.getHourFormatted() + "</gray>"
-            );
+            return List.of("<gray>" + time.getMonthName() + " " + time.getOrdinalDay()
+                    + " <dark_gray>| <white>" + time.getHourFormatted());
+        }
+    }
+
+    public static class StatsBlock implements ScoreboardBlock {
+        @Override
+        public List<String> render(SkyblockPlayer player) {
+            return ScoreboardSnapshot.capture(player).statsLines();
         }
     }
 
@@ -149,7 +216,7 @@ public class AdvancedScoreboard {
                     }
                 }
             } catch (Exception ignored) {}
-            return List.of(locStr, "");
+            return List.of(locStr);
         }
     }
 
@@ -190,20 +257,15 @@ public class AdvancedScoreboard {
 
             List<String> lines = new ArrayList<>();
 
+            String arrow = "";
             if (quest instanceof LocationAssociatedQuest locationQuest) {
-                String arrow = getArrow(player.getPosition(), locationQuest.getLocation());
-                lines.add("<white>Objective " + arrow + "</white>");
-            } else {
-                lines.add("<white>Objective</white>");
+                arrow = " " + getArrow(player.getPosition(), locationQuest.getLocation());
             }
-
-            lines.add("<yellow>" + quest.getName() + "</yellow>");
-
+            String suffix = "";
             if (quest instanceof QuestProgress progressQuest) {
-                lines.add(" <gray>(</gray><yellow>" + activeQuest.getProgress() + "</yellow><gray>/</gray><green>" + progressQuest.getMaxProgress() + "</green><gray>)</gray>");
+                suffix = " <gray>(" + activeQuest.getProgress() + "/" + progressQuest.getMaxProgress() + ")";
             }
-
-            lines.add("");
+            lines.add("<white>Objective" + arrow + ": <yellow>" + quest.getName() + suffix);
             return lines;
         }
 

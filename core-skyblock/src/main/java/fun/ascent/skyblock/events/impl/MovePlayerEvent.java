@@ -31,7 +31,7 @@ public class MovePlayerEvent extends SEvent<PlayerMoveEvent> {
                 
                 if (serverType.equalsIgnoreCase("HUB")) {
                     Region cur = RegionManager.getRegion(container,sbPlayer.getPosition());
-                    if(cur.getType() != RegionType.VILLAGE) return;
+                    if (cur == null || cur.getType() != RegionType.VILLAGE) return;
                     // In Hub, portal sends to Island server
                     String targetServer = fun.ascent.common.redis.ServerNames.island();
                     if (targetServer != null) {

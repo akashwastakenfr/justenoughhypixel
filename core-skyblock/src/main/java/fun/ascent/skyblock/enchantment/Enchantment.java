@@ -16,4 +16,14 @@ public interface Enchantment {
     default int getMaxLevel() {
         return getLevelCosts().keySet().stream().max(Integer::compare).orElse(1);
     }
+
+    /** Whether the enchanting table offers this enchantment at all (ultimates/experiment-only = false). */
+    default boolean isTableObtainable() {
+        return true;
+    }
+
+    /** Highest level offered by the enchanting table; 0 when not offered. */
+    default int getMaxTableLevel() {
+        return isTableObtainable() ? getMaxLevel() : 0;
+    }
 }

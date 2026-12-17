@@ -23,25 +23,33 @@ public abstract class PickaxeAbility extends HotmUpgrade {
         boolean selected = id().equals(tree.getActiveAbilityId());
 
         Material mat = level == 0 ? Material.COAL_BLOCK
-            : selected ? Material.DIAMOND_BLOCK
-            : Material.EMERALD_BLOCK;
+                : selected ? Material.DIAMOND_BLOCK
+                : Material.EMERALD_BLOCK;
         String nameColor = level == 0 ? "<red>" : selected ? "<green>" : "<yellow>";
 
         List<Component> lore = new ArrayList<>();
-        buildLore(1).forEach(line -> lore.add(c(line)));
-        lore.add(Component.empty());
-
         if (level > 0) {
-            lore.add(selected ? c("<dark_green><bold>SELECTED") : c("<yellow>Click to select!"));
+            buildLore(1).forEach(line -> lore.add(c(line)));
+            lore.add(Component.empty());
+            lore.add(selected ? c("<dark_green><bold>SELECTED") : c("<yellow>Left-click to select!"));
         } else {
-            lore.add(c("<gray>Cost"));
-            lore.add(c("<dark_purple>1 Token of the Mountain"));
+            lore.add(c("<gray>Locked!"));
+            lore.add(Component.empty());
+            buildLore(1).forEach(line -> lore.add(c(line)));
+            lore.add(Component.empty());
+            if (tree.getDataLevel() < tierRequirement()) {
+                lore.add(c("<red>Requires HOTM Level " + tierRequirement()));
+            } else if (!tree.canUnlock(this)) {
+                lore.add(c("<red>Requires a prerequisite upgrade"));
+            } else {
+                lore.add(c("<gray>Cost: <dark_purple>1 Token of the Mountain"));
+                lore.add(c("<yellow>Click to unlock!"));
+            }
         }
 
         return ItemStack.builder(mat)
-            .customName(c(nameColor + "<bold>" + name()))
-            .lore(lore)
-            .build();
+                .customName(c(nameColor + "<bold>" + name()))
+                .lore(lore)
+                .build();
     }
 }
-

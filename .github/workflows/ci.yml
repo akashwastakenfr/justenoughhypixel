@@ -20,45 +20,62 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Set up JDK 25
+      - name: Set up JDK 25 + Gradle cache
         uses: actions/setup-java@v5
         with:
           java-version: '25'
           distribution: temurin
+          cache: gradle
 
-      - name: Make gradlew executable
-        run: chmod +x gradlew
-
-      - name: Build
-        run: ./gradlew build --no-daemon --stacktrace
+      - name: Build server + proxy jars
+        run: |
+          chmod +x gradlew
+          ./gradlew :server:shadowJar :core-proxy:shadowJar --no-daemon --parallel --stacktrace
 
       - name: Stage runtime bundle
         run: bash scripts/stage-runtime.sh
 
-      - name: Add lightweight Redis broker (Windows)
+      - name: Cache third-party runtime files
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/jeh-runtime-downloads
+          key: runtime-downloads-redis-5.0.14.1-via-5.13.0-4.2.1
+
+      - name: Add Redis broker + ViaVersion plugins
         run: |
-          curl -fsSL -o /tmp/redis.zip https://github.com/tporadowski/redis/releases/download/v5.0.14.1/Redis-x64-5.0.14.1.zip
-          mkdir -p dist/justenoughhypixel/tools/redis
-          unzip -j /tmp/redis.zip redis-server.exe 00-RELEASENOTES -d dist/justenoughhypixel/tools/redis
+          CACHE="$HOME/.cache/jeh-runtime-downloads"
+          mkdir -p "$CACHE" dist/justenoughhypixel/tools/redis dist/justenoughhypixel/plugins
+          fetch() {
+            local url="$1" out="$2"
+            if [ ! -s "$CACHE/$out" ]; then
+              curl -fsSL --retry 3 -o "$CACHE/$out.tmp" "$url"
+              mv "$CACHE/$out.tmp" "$CACHE/$out"
+            fi
+          }
+          fetch https://github.com/tporadowski/redis/releases/download/v5.0.14.1/Redis-x64-5.0.14.1.zip redis.zip
+          unzip -jo "$CACHE/redis.zip" redis-server.exe 00-RELEASENOTES -d dist/justenoughhypixel/tools/redis
           cat > dist/justenoughhypixel/tools/redis/README.txt <<'EOF'
           Redis 5.0.14.1 for Windows (tporadowski/redis), BSD-3-Clause.
           Source: https://github.com/tporadowski/redis/releases/tag/v5.0.14.1
           Used only for ephemeral server pings, locks, pub/sub and queues, bound to 127.0.0.1.
           EOF
-
-      - name: Add ViaVersion cross-version plugins (proxy)
-        run: |
-          mkdir -p dist/justenoughhypixel/plugins
-          curl -fsSL -o dist/justenoughhypixel/plugins/ViaVersion-5.13.0.jar https://github.com/ViaVersion/ViaVersion/releases/download/5.13.0/ViaVersion-5.13.0.jar
-          curl -fsSL -o dist/justenoughhypixel/plugins/ViaBackwards-5.13.0.jar https://github.com/ViaVersion/ViaBackwards/releases/download/5.13.0/ViaBackwards-5.13.0.jar
-          curl -fsSL -o dist/justenoughhypixel/plugins/ViaRewind-4.2.1.jar https://github.com/ViaVersion/ViaRewind/releases/download/4.2.1/ViaRewind-4.2.1.jar
+          for spec in \
+            "https://github.com/ViaVersion/ViaVersion/releases/download/5.13.0/ViaVersion-5.13.0.jar ViaVersion-5.13.0.jar" \
+            "https://github.com/ViaVersion/ViaBackwards/releases/download/5.13.0/ViaBackwards-5.13.0.jar ViaBackwards-5.13.0.jar" \
+            "https://github.com/ViaVersion/ViaRewind/releases/download/4.2.1/ViaRewind-4.2.1.jar ViaRewind-4.2.1.jar"; do
+            set -- $spec
+            fetch "$1" "$2"
+            cp "$CACHE/$2" "dist/justenoughhypixel/plugins/$2"
+          done
           ls -lh dist/justenoughhypixel/plugins
 
       - name: Compress runtime bundle (LZMA2)
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq p7zip-full
-          7z a -t7z -m0=lzma2 -mx=9 -mfb=273 -md=64m -mqs=on dist/justenoughhypixel-runtime.7z ./dist/justenoughhypixel
+          command -v 7z >/dev/null 2>&1 || {
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq p7zip-full
+          }
+          7z a -t7z -m0=lzma2 -mx=5 -mfb=64 -md=32m -mmt=on -mqs=on dist/justenoughhypixel-runtime.7z ./dist/justenoughhypixel
           ls -lh dist/justenoughhypixel-runtime.7z
 
       - name: Upload runtime bundle
@@ -67,6 +84,8 @@ jobs:
           name: justenoughhypixel-runtime
           path: dist/justenoughhypixel-runtime.7z
           if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
   discord-bot:
     name: Rust Discord bot (Windows x64)
@@ -91,6 +110,7 @@ jobs:
           name: jeh-discord-bot
           path: discord-bot/target/release/jeh-discord-bot.exe
           if-no-files-found: error
+          retention-days: 1
 
   release:
     name: Update nightly release
@@ -131,4 +151,3 @@ jobs:
           gh release upload nightly dist/justenoughhypixel-runtime.7z dist/jeh-discord-bot.exe --clobber
           # remove the old fat zip asset if it exists from earlier nightly builds
           gh release delete-asset nightly justenoughhypixel-runtime.zip -y 2>/dev/null || true
-

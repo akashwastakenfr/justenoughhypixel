@@ -1,5 +1,6 @@
 package fun.ascent.skyblock.events.impl;
 
+import fun.ascent.skyblock.enchantment.EnchantmentEffects;
 import fun.ascent.skyblock.events.SEvent;
 import fun.ascent.skyblock.item.ItemAbility;
 import fun.ascent.skyblock.item.ItemNBT;
@@ -51,7 +52,8 @@ public class PlayerItemUseEvent extends SEvent<PlayerUseItemEvent> {
             }
         }
 
-        if (ability.manaCost() > 0 && !player.consumeMana(ability.manaCost())) {
+        int manaCost = EnchantmentEffects.ultimateWiseManaCost(item, ability.manaCost());
+        if (manaCost > 0 && !player.consumeMana(manaCost)) {
             return;
         }
 
@@ -59,10 +61,10 @@ public class PlayerItemUseEvent extends SEvent<PlayerUseItemEvent> {
             player.startCooldown(cooldownKey, ability.cooldownSeconds());
         }
 
-        if (ability.manaCost() > 0) {
+        if (manaCost > 0) {
             ActionBar.of(player.getUuid()).addReplacement(
                     ActionBar.Section.DEFENSE,
-                    "<aqua>-" + ability.manaCost() + " Mana (<gold>" + ability.abilityName() + "<aqua>)",
+                    "<aqua>-" + manaCost + " Mana (<gold>" + ability.abilityName() + "<aqua>)",
                     40, 10);
         }
 

@@ -46,9 +46,11 @@ public class CombatListener {
         EventManager.registerEvent(new SEvent<EntityAttackEvent>() {
             @Override
             public void onEvent(EntityAttackEvent event) {
-                if (event.getEntity() instanceof SkyblockPlayer player
-                        && event.getTarget() instanceof SkyblockMobEntity mob) {
-                    handlePlayerHitsMob(player, mob);
+                if (event.getEntity() instanceof SkyblockPlayer player) {
+                    dispatchLeftClickAbility(player);
+                    if (event.getTarget() instanceof SkyblockMobEntity mob) {
+                        handlePlayerHitsMob(player, mob);
+                    }
                 }
                 if (event.getEntity() instanceof SkyblockMobEntity mob
                         && event.getTarget() instanceof SkyblockPlayer player) {
@@ -58,13 +60,46 @@ public class CombatListener {
         });
     }
 
+    /** Melee reach = Swing Range stat (base 3, cap 15 blocks) measured from eye to mob hitbox. */
+    public static boolean withinSwingRange(SkyblockPlayer player, SkyblockMobEntity mob) {
+        double reach = Math.max(3.0, playerStat(player, Stats.SWING_RANGE));
+        double eyeX = player.getPosition().x();
+        double eyeY = player.getPosition().y() + 1.62;
+        double eyeZ = player.getPosition().z();
+        double tx = mob.getPosition().x();
+        double ty = mob.getPosition().y() + mob.getBoundingBox().height() / 2.0;
+        double tz = mob.getPosition().z();
+        double dx = tx - eyeX, dy = ty - eyeY, dz = tz - eyeZ;
+        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz) - mob.getBoundingBox().width() / 2.0;
+        return dist <= reach + 0.15;
+    }
+
+    /**
+     * Routes left-click attacks to {@link fun.ascent.skyblock.item.items.ItemDefinition#onLeftClick}
+     * for items whose displayed ability is LEFT_CLICK (Terminator Salvation, Machine Gun
+     * Shortbow Rapid Fire). Right-click abilities are handled by PlayerItemUseEvent.
+     */
+    private static void dispatchLeftClickAbility(SkyblockPlayer player) {
+        net.minestom.server.item.ItemStack held = player.getEquipment(net.minestom.server.entity.EquipmentSlot.MAIN_HAND);
+        if (held == null || held.isAir()) return;
+        if (!fun.ascent.skyblock.item.ItemNBT.isSkyblockItem(held)) return;
+        String itemId = fun.ascent.skyblock.item.ItemNBT.getItemId(held);
+        fun.ascent.skyblock.item.items.ItemDefinition definition =
+                fun.ascent.skyblock.item.items.ItemDefinitions.get(itemId);
+        if (definition == null) return;
+        fun.ascent.skyblock.item.ItemAbility ability = definition.ability();
+        if (ability == null || ability.abilityType() != fun.ascent.skyblock.item.ItemAbility.AbilityType.LEFT_CLICK) return;
+        definition.onLeftClick(player);
+    }
+
     private static void handlePlayerHitsMob(SkyblockPlayer player, SkyblockMobEntity mob) {
         if (mob.isDead()) return;
+        if (!withinSwingRange(player, mob)) return;
 
         long now = System.currentTimeMillis();
         
         double attackSpeed = playerStat(player, Stats.ATTACK_SPEED);
-        long attackCooldownMs = (long) (500.0 / (1.0 + attackSpeed / 100.0));
+        long attackCooldownMs = attackCooldownMs(attackSpeed);
         
         if (now - attackCooldowns.getOrDefault(player.getUuid(), 0L) < attackCooldownMs) return;
         attackCooldowns.put(player.getUuid(), now);
@@ -117,7 +152,7 @@ public class CombatListener {
             double maxHealth = player.maxStat(Stats.HEALTH);
             double healAmount = maxHealth * (0.005 * lifeStealLevel);
             if (healAmount > 0) {
-                player.addHealth(healAmount);
+                player.addHealing(healAmount);
                 player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.PLAYER, 0.4f, 1.4f), Sound.Emitter.self());
                 ActionBar.of(player.getUuid()).addReplacement(
                         ActionBar.Section.HEALTH,
@@ -135,7 +170,7 @@ public class CombatListener {
                 double maxHealth = player.maxStat(Stats.HEALTH);
                 double healAmount = maxHealth * (0.001 * syphonLevel) * multiplier;
                 if (healAmount > 0) {
-                    player.addHealth(healAmount);
+                    player.addHealing(healAmount);
                     player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.PLAYER, 0.4f, 1.4f), Sound.Emitter.self());
                     ActionBar.of(player.getUuid()).addReplacement(
                             ActionBar.Section.HEALTH,
@@ -188,7 +223,7 @@ public class CombatListener {
                 double maxHealth = player.maxStat(Stats.HEALTH);
                 double healAmount = (maxHealth - player.getCurrentHealth()) * (vampirismLevel * 0.01);
                 if (healAmount > 0) {
-                    player.addHealth(healAmount);
+                    player.addHealing(healAmount);
                     player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.PLAYER, 0.4f, 1.4f), Sound.Emitter.self());
                     ActionBar.of(player.getUuid()).addReplacement(
                             ActionBar.Section.HEALTH,
@@ -249,7 +284,7 @@ public class CombatListener {
                 double maxHealth = player.maxStat(Stats.HEALTH);
                 double healAmount = (maxHealth - player.getCurrentHealth()) * (vampirismLevel * 0.01);
                 if (healAmount > 0) {
-                    player.addHealth(healAmount);
+                    player.addHealing(healAmount);
                     player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.PLAYER, 0.4f, 1.4f), Sound.Emitter.self());
                     ActionBar.of(player.getUuid()).addReplacement(
                             ActionBar.Section.HEALTH,
@@ -264,12 +299,10 @@ public class CombatListener {
     private static void handleMobHitsPlayer(SkyblockMobEntity mob, SkyblockPlayer player) {
         if (!mob.tryAttack()) return;
 
-        double rawDamage = mob.baseStat(Stats.DAMAGE);
-        double defense = player.playerStat(Stats.DEFENSE);
-        double actualDamage = defense > 0
-                ? rawDamage * (1.0 - defense / (defense + 100.0))
-                : rawDamage;
-        actualDamage = Math.max(1, actualDamage);
+        double rawDamage = Math.max(0.0, mob.baseStat(Stats.DAMAGE))
+                + Math.max(0.0, mob.baseStat(Stats.TRUE_DAMAGE));
+        if (rawDamage <= 0) return;
+        double actualDamage = CombatCalculator.mobHitsPlayer(mob, player).damage();
 
         if (player.getInstance() != null) {
             DamageIndicator.spawn(player.getInstance(), player.getPosition(), actualDamage, false);
@@ -277,6 +310,10 @@ public class CombatListener {
 
         if (player.removeHealth(actualDamage)) return;
         player.triggerStatus((byte) 2);
+        double npngDefense = fun.ascent.skyblock.enchantment.EnchantmentEffects.noPainNoGainDefense(player);
+        if (npngDefense > 0) {
+            player.applyEffect("no_pain_no_gain", Map.of(Stats.DEFENSE, npngDefense), 5);
+        }
 
         double dx = player.getPosition().x() - mob.getPosition().x();
         double dz = player.getPosition().z() - mob.getPosition().z();
@@ -297,6 +334,12 @@ public class CombatListener {
                     20, 10
             );
         }
+    }
+
+    /** Attack speed stat -> melee cooldown in ms (0 -> 500ms, 100 -> 250ms). */
+    public static long attackCooldownMs(double attackSpeed) {
+        double speed = Math.max(0.0, Math.min(100.0, attackSpeed));
+        return Math.max(1L, (long) (500.0 / (1.0 + speed / 100.0)));
     }
 
     private static double playerStat(SkyblockPlayer player, Stats stat) {

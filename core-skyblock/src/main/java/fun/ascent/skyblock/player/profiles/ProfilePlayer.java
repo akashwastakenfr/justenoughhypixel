@@ -159,16 +159,18 @@ public class ProfilePlayer {
         if (stats == null) stats = new HashMap<>();
         double expectedHealth = Stats.HEALTH.getBaseStat() + SkyblockLevel.getHealthReward(0, level.curLevel);
         double expectedStrength = Stats.STRENGTH.getBaseStat() + SkyblockLevel.getStrengthReward(0, level.curLevel);
-        ensureMinimumStat(Stats.HEALTH, expectedHealth);
-        ensureMinimumStat(Stats.STRENGTH, expectedStrength);
+        boolean changed = ensureMinimumStat(Stats.HEALTH, expectedHealth);
+        changed |= ensureMinimumStat(Stats.STRENGTH, expectedStrength);
+        if (changed) flushStats();
     }
 
-    private void ensureMinimumStat(Stats base, double minimumTotal) {
+    private boolean ensureMinimumStat(Stats base, double minimumTotal) {
         Stat current = stats.get(base.name().toLowerCase());
         double currentValue = current != null ? current.getCurValue() : base.getBaseStat();
         if (currentValue + 1e-6 < minimumTotal) {
-            addToStat(base, minimumTotal - currentValue);
+            return applyStatDelta(base, minimumTotal - currentValue);
         }
+        return false;
     }
 
     public void updateStats() {
@@ -235,14 +237,14 @@ public class ProfilePlayer {
             
             String symbolPart = stat.getStatSymbol() != null && !stat.getStatSymbol().isEmpty() ? " " + stat.getStatColor() + stat.getStatSymbol() : "";
             skyblockPlayer.sendMessage(text(centerText("§8+" + displayAmount + symbolPart + " " + stat.getStatColor() + stat.getStatFormattedDisplay())));
-            addToStat(stat, amount);
+            applyStatDelta(stat, amount);
         }
 
         for (String rewardStr : stringRewards.keySet()) {
             skyblockPlayer.sendMessage(text(centerText("§8+" + rewardStr)));
         }
         skyblockPlayer.sendMessage(Component.empty());
-        skyblockPlayer.updatePlayer();
+        flushStats();
 
 
 
@@ -266,7 +268,14 @@ public class ProfilePlayer {
     }
 
     public void addToStat(Stats base, double amount) {
-        if (base == null || amount == 0) return;
+        if (applyStatDelta(base, amount)) {
+            flushStats();
+        }
+    }
+
+    /** Applies a permanent stat change without flushing/refreshing; caller batches flushStats(). */
+    private boolean applyStatDelta(Stats base, double amount) {
+        if (base == null || amount == 0) return false;
         if (stats == null) stats = new HashMap<>();
         Stat stat = StatBuilder.build(base);
         if (stats.containsKey(stat.id)) {
@@ -274,6 +283,10 @@ public class ProfilePlayer {
         }
         stat.setMaxValue(stat.getMaxValue() + amount);
         stats.put(stat.id, stat.addCurValue(amount));
+        return true;
+    }
+
+    private void flushStats() {
         persistStats();
         if (skyblockPlayer != null) {
             skyblockPlayer.updatePlayer();

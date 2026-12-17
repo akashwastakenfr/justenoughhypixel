@@ -153,7 +153,8 @@ public abstract class SkyblockMobEntity extends EntityCreature {
             ItemStack killerHand = killer.getEquipment(EquipmentSlot.MAIN_HAND);
             int experienceLevel = EnchantmentNBT.getEnchantmentLevel(killerHand, EnchantmentRegistry.EXPERIENCE);
 
-            double combatXp = combatXpReward() * (1.0 + experienceLevel * 0.125);
+            double combatXp = combatXpReward() * (1.0 + experienceLevel * 0.125)
+                    * fun.ascent.skyblock.enchantment.EnchantmentEffects.combatXpMultiplier(killer);
             if (combatXp > 0) {
                 SkillRegistry.grantXp(killer, SkillType.COMBAT, combatXp);
             }

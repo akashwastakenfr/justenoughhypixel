@@ -1,6 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Starts the full JustEnoughHypixel stack on Termux (phone/Android).
-# Order: Redis -> Velocity proxy -> Lobby/Hub/Island/Dungeon Hub/Dungeon.
+# Order: Redis -> Velocity proxy + Lobby/Hub/Island/Dungeon Hub/Dungeon in parallel.
+# Ports (proxy + backends) are polled in one readiness loop.
 # Re-running skips processes that are already running.
 set -uo pipefail
 
@@ -17,10 +18,14 @@ ISLAND_HEAP=${ISLAND_HEAP:-1024}
 DUNGEON_HUB_HEAP=${DUNGEON_HUB_HEAP:-320}
 DUNGEON_HEAP=${DUNGEON_HEAP:-640}
 JAVA_BIN="${JAVA_BIN:-java}"
+# Opt-in (JAVA_FAST_START=1): C1-only JIT (-XX:TieredStopAtLevel=1) boots faster
+# on phone CPU but lowers steady-state throughput; default keeps full tiered JIT.
+FAST_START="${JAVA_FAST_START:-0}"
 
 port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && exec 3>&-; }
 pid_of() { [ -f "$DATA/$1.pid" ] && cat "$DATA/$1.pid" 2>/dev/null || true; }
 pid_alive() { local p; p="$(pid_of "$1")"; [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
+role_dead() { local p; p="$(pid_of "$1")"; [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; }
 
 wait_port() {
     local port="$1" timeout="$2" pid="${3:-}" end
@@ -28,7 +33,7 @@ wait_port() {
     while [ "$(date +%s)" -lt "$end" ]; do
         port_open "$port" && return 0
         if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then return 1; fi
-        sleep 0.5
+        sleep 0.25
     done
     port_open "$port"
 }
@@ -65,17 +70,18 @@ else
     echo "  up (pid $(pid_of redis))"
 fi
 
-# ---- 2. Velocity proxy ----
+# ---- 2. Velocity proxy (started without waiting; readiness checked in step 4) ----
 echo "[2/4] Velocity proxy"
 if port_open 25565; then
     echo "  already listening on 25565"
 else
+    PROXY_FAST_OPT=""
+    [ "$FAST_START" = "1" ] && PROXY_FAST_OPT="-XX:TieredStopAtLevel=1"
     ( cd "$ROOT" && nohup "$JAVA_BIN" -Xms32m -Xmx${PROXY_HEAP}m -XX:+UseSerialGC -XX:-UsePerfData \
-        -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8 -Duser.timezone=UTC -Djava.net.preferIPv4Stack=true \
+        -XX:+ExitOnOutOfMemoryError $PROXY_FAST_OPT -Dfile.encoding=UTF-8 -Duser.timezone=UTC -Djava.net.preferIPv4Stack=true \
         --enable-native-access=ALL-UNNAMED -jar velocity.jar \
         > "$LOGS/proxy.log" 2>&1 < /dev/null & echo $! > "$DATA/proxy.pid" )
-    wait_port 25565 120 "$(pid_of proxy)" || fail "Velocity failed to open 25565 - see $LOGS/proxy.log"
-    echo "  up (pid $(pid_of proxy))"
+    echo "  starting (heap ${PROXY_HEAP}m, pid $(pid_of proxy))"
 fi
 
 # ---- 3. Backend roles (inside proot Ubuntu + Linux JDK 25) ----
@@ -99,7 +105,7 @@ start_role() {
     fi
     ( cd "$ROOT" && ASCENT_RUNTIME="$ROOT" JAVA_BIN="$HOME/tools/jdk25/bin/java" \
         nohup proot-distro login ubuntu -- bash "$SCRIPT_DIR/run-game-inside.sh" \
-        "$role" "$heap" "$broadcast_name" "$type" "$port" \
+        "$role" "$heap" "$broadcast_name" "$type" "$port" "$FAST_START" \
         > "$LOGS/$name.log" 2>&1 < /dev/null & echo $! > "$DATA/$name.pid" )
     echo "  starting $name on $port (heap ${heap}m, pid $(pid_of "$name"))"
 }
@@ -111,21 +117,53 @@ start_role island island ISLAND 25568 "$ISLAND_HEAP"
 start_role dungeon-hub dungeon-hub DUNGEON_HUB 25569 "$DUNGEON_HUB_HEAP"
 start_role dungeon dungeon DUNGEON 25570 "$DUNGEON_HEAP"
 
-# ---- 4. Wait for readiness ----
-echo "[4/4] Waiting for backend ports..."
-for entry in "lobby:25567:Lobby" "skyblock:25566:SkyBlock Hub" "island:25568:SkyBlock Island" "dungeon-hub:25569:Dungeon Hub" "dungeon:25570:Dungeon"; do
-    name="${entry%%:*}"
-    rest="${entry#*:}"
-    port="${rest%%:*}"
-    label="${rest#*:}"
-    if wait_port "$port" 180 "$(pid_of "$name")"; then
-        echo "  $label: port $port ready"
-    else
-        echo "  $label did NOT open port $port. Last log lines:"
-        tail -n 12 "$LOGS/$name.log" 2>/dev/null | sed 's/^/    /'
-        fail "$label failed to start - see $LOGS/$name.log"
-    fi
+# ---- 4. Wait for readiness (single loop polls proxy + all backends) ----
+echo "[4/4] Waiting for ports..."
+ROLES=(proxy lobby skyblock island dungeon-hub dungeon)
+PORTS=(25565 25567 25566 25568 25569 25570)
+LABELS=("Velocity proxy" "Lobby" "SkyBlock Hub" "SkyBlock Island" "Dungeon Hub" "Dungeon")
+TIMEOUTS=(120 180 180 180 180 180)
+now=$(date +%s)
+pending=()
+declare -a deadlines
+for i in "${!ROLES[@]}"; do
+    deadlines[$i]=$(( now + TIMEOUTS[i] ))
+    pending+=("$i")
 done
+failed_idx=""
+while [ "${#pending[@]}" -gt 0 ]; do
+    still=()
+    now=$(date +%s)
+    for i in "${pending[@]}"; do
+        name="${ROLES[$i]}"
+        port="${PORTS[$i]}"
+        label="${LABELS[$i]}"
+        if port_open "$port"; then
+            echo "  $label: port $port ready"
+        elif role_dead "$name"; then
+            echo "  $label exited before opening port $port"
+            failed_idx="$i"
+            break
+        elif [ "$now" -ge "${deadlines[$i]}" ]; then
+            echo "  $label did NOT open port $port in time"
+            failed_idx="$i"
+            break
+        else
+            still+=("$i")
+        fi
+    done
+    [ -n "$failed_idx" ] && break
+    pending=("${still[@]}")
+    [ "${#pending[@]}" -eq 0 ] && break
+    sleep 0.25
+done
+
+if [ -n "$failed_idx" ]; then
+    name="${ROLES[$failed_idx]}"
+    echo "Last log lines ($LOGS/$name.log):"
+    tail -n 12 "$LOGS/$name.log" 2>/dev/null | sed 's/^/    /'
+    fail "${LABELS[$failed_idx]} failed to start - see $LOGS/$name.log"
+fi
 
 echo ""
 echo "JustEnoughHypixel is up. Connect to <phone-ip>:25565 (offline mode)."

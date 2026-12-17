@@ -57,7 +57,8 @@ public class GiantsSword implements ItemDefinition {
             if (len > 0.001) {
                 mob.setVelocity(new Vec(dx / len * 1.6, 0.8, dz / len * 1.6));
             }
-            mob.damage(new Damage(DamageType.MAGIC, player, player, player.getPosition(), 100000f));
+            float abilityHit = (float) fun.ascent.skyblock.player.combat.CombatCalculator.abilityDamage(player, 100000.0);
+            mob.damage(new Damage(DamageType.MAGIC, player, player, player.getPosition(), abilityHit));
             hit++;
         }
         player.sendActionBar(text(hit > 0

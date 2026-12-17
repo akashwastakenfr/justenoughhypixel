@@ -78,9 +78,10 @@ public class GodPotion implements ItemDefinition {
     @Override
     public SkyblockItem.Builder apply(SkyblockItem.Builder builder) {
         builder.skinValue(SKIN_VALUE);
+        // Do not add ABILITY to the tooltip: God Potion shows potion description +
+        // "Right-click to consume!", while ability() still routes right-click use.
         return builder
                 .displayName("God Potion")
-                .ability(ABILITY)
                 .consumable(true)
                 .reforgeable(false);
     }
@@ -103,6 +104,10 @@ public class GodPotion implements ItemDefinition {
         long baseMs = Math.round((12.0 + 0.24 * alchemyLevel) * 3600.0 * 1000.0);
         long existingRemaining = Math.max(0L, player.getEffectExpiries().getOrDefault("god_potion", 0L) - System.currentTimeMillis());
         long maxMs = 192L * 3600L * 1000L;
+        if (existingRemaining > 0 && existingRemaining + baseMs > maxMs) {
+            player.sendMessage(text("<red>You can't handle that much Godly power at once!"));
+            return;
+        }
         long totalMs = Math.min(maxMs, existingRemaining + baseMs);
         int totalSeconds = (int) Math.max(1L, (totalMs + 999L) / 1000L);
 
@@ -111,11 +116,16 @@ public class GodPotion implements ItemDefinition {
         if (player.getActiveProfileData() != null) {
             player.addHealth(player.maxStat(Stats.HEALTH));
             player.addMana(player.maxMana());
+            // Refill the Absorption shield immediately on (re)drink.
+            player.setAbsorptionShield(player.maxStat(Stats.ABSORPTION));
         }
         player.updatePlayer();
-        long hours = Math.round(totalMs / 3600000.0);
+        long totalMinutes = Math.round(totalMs / 60000.0);
+        long hours = totalMinutes / 60;
+        long minutes = totalMinutes % 60;
         String drink = DRINK_SOUNDS[ThreadLocalRandom.current().nextInt(DRINK_SOUNDS.length)];
-        player.sendMessage(text("<light_purple>God Potion <gray>effects applied for <green>" + hours + " hours<gray>! <yellow>" + drink));
+        player.sendMessage(text("<light_purple>" + drink + "! <gray>The God Potion grants you powers for <green>"
+                + hours + "h " + minutes + "m<gray>!"));
         player.sendMessage(text("<gray>Use <yellow>/effects <gray>to view all active effects."));
         player.playSound(Sound.sound(Key.key("entity.player.burp"), Sound.Source.PLAYER, 1f, 1f));
         player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.PLAYER, 1f, 1.4f));
