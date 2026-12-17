@@ -58,7 +58,6 @@ public class Hyperion implements ItemDefinition {
         MinecraftServer.getSchedulerManager().buildTask(() -> {
             if (!player.isOnline()) return;
             player.playSound(Sound.sound(Key.key("entity.zombie_villager.cured"), Sound.Source.PLAYER, 1.0f, 1.2f));
-            player.playSound(Sound.sound(Key.key("entity.wither.spawn"), Sound.Source.PLAYER, 0.35f, 1.4f));
         }).delay(TaskSchedule.tick(2)).schedule();
 
         for (Entity entity : player.getInstance().getNearbyEntities(player.getPosition(), 6)) {

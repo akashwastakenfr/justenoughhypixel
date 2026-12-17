@@ -35,7 +35,7 @@ public class MovePlayerEvent extends SEvent<PlayerMoveEvent> {
                     // In Hub, portal sends to Island server
                     String targetServer = fun.ascent.common.redis.ServerNames.island();
                     if (targetServer != null) {
-                        sbPlayer.sendMessage("§aSending you to your island...");
+                        sbPlayer.sendMessage(fun.ascent.common.StringUtility.text("<green>Sending you to your island..."));
                         if (sbPlayer.getActiveProfile() != null) {
                             ProfileManager.saveProfile(sbPlayer.getActiveProfile().profileID);
                         }
@@ -48,7 +48,7 @@ public class MovePlayerEvent extends SEvent<PlayerMoveEvent> {
                     // On Island, portal sends to Hub
                     String targetServer = fun.ascent.common.redis.ServerNames.hub();
                     if (targetServer != null) {
-                        sbPlayer.sendMessage("§aReturning to SkyBlock Hub...");
+                        sbPlayer.sendMessage(fun.ascent.common.StringUtility.text("<green>Returning to SkyBlock Hub..."));
                         if (sbPlayer.getActiveProfile() != null) {
                             ProfileManager.saveProfile(sbPlayer.getActiveProfile().profileID);
                         }

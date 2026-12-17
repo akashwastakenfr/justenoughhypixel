@@ -22,7 +22,7 @@ public class PetsMenu extends InventoryGUI {
     }
 
     public static void open(SkyblockPlayer player) {
-        new PetsMenu().open(player);
+        new PetsMenu().open((Player) player);
     }
 
     @Override

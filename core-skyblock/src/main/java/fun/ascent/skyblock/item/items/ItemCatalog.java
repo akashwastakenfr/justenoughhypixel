@@ -15,6 +15,7 @@ import fun.ascent.skyblock.item.items.cloak.EnderCloak;
 import fun.ascent.skyblock.item.items.cloak.ShadowAssassinCloak;
 import fun.ascent.skyblock.item.items.cloak.StarredShadowAssassinCloak;
 import fun.ascent.skyblock.item.items.consumables.BoosterCookie;
+import fun.ascent.skyblock.item.items.consumables.DungeonPotionItem;
 import fun.ascent.skyblock.item.items.consumables.FarmingTalisman;
 import fun.ascent.skyblock.item.items.consumables.GodPotion;
 import fun.ascent.skyblock.item.items.consumables.GodPotion2;
@@ -101,6 +102,9 @@ public final class ItemCatalog {
         items.add(new FarmingTalisman());
         items.add(new GodPotion());
         items.add(new GodPotion2());
+        for (int tier = 1; tier <= 7; tier++) {
+            items.add(new DungeonPotionItem(tier));
+        }
         items.add(new McgrubberBurger());
         items.add(new MetaphysicalSerum());
         items.add(new RawSoulflow());

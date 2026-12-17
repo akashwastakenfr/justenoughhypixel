@@ -32,7 +32,7 @@ public class BagsMenu extends InventoryGUI {
     }
 
     public static void open(SkyblockPlayer player) {
-        new BagsMenu().open(player);
+        new BagsMenu().open((Player) player);
     }
 
     @Override

@@ -25,7 +25,7 @@ public class CalendarMenu extends InventoryGUI {
     }
 
     public static void open(SkyblockPlayer player) {
-        new CalendarMenu().open(player);
+        new CalendarMenu().open((Player) player);
     }
 
     private static String pretty(String enumName) {

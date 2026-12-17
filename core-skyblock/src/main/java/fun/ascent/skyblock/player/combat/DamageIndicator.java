@@ -17,7 +17,7 @@ public class DamageIndicator {
 
     public static void spawn(Instance world, Pos target, double damage, boolean isCrit) {
         int rounded = (int) Math.round(damage);
-        String text = isCrit ? rainbow("✧" + rounded + "✧") : "<gray>" + rounded;
+        String text = isCrit ? rainbow(String.valueOf(rounded)) : "<gray>" + rounded;
 
         Pos spawnPos = target.add(
                 ThreadLocalRandom.current().nextDouble(-0.5, 0.5),

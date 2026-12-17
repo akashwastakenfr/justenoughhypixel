@@ -22,7 +22,7 @@ public class StorageMenu extends InventoryGUI {
     }
 
     public static void open(SkyblockPlayer player) {
-        new StorageMenu().open(player);
+        new StorageMenu().open((Player) player);
     }
 
     @Override

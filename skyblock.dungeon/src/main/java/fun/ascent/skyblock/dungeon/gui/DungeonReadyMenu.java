@@ -76,7 +76,7 @@ public final class DungeonReadyMenu {
                 readyLore.add(text("<dark_gray>Your party must all be ready."));
             }
             inv.setItemStack(READY_SLOT, ItemStackCreator.getStack(
-                    ready ? "<green><bold>READY" : "<yellow><bold>Ready Up",
+                    ready ? "<green>Ready" : "<yellow><bold>Ready Up",
                     ready ? Material.LIME_CONCRETE : Material.LIGHT_GRAY_CONCRETE,
                     1,
                     readyLore
@@ -90,7 +90,7 @@ public final class DungeonReadyMenu {
                         (memberReady ? "<green>" : "<yellow>") + member.getUsername(),
                         member.getSkin(),
                         1,
-                        (memberReady ? "<green>✔ Ready" : "<red>✘ Not Ready"),
+                        (memberReady ? "<green>Ready" : "<red>Not Ready"),
                         "<gray>Click to view profile"
                 ).build());
             }

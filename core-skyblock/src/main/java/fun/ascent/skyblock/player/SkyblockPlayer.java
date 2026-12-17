@@ -301,7 +301,8 @@ public class SkyblockPlayer extends Player {
     private void addPotionEffect(String key, int durationTicks, int amplifier) {
         var effect = potionEffect(key);
         if (effect == null) return;
-        addEffect(new net.minestom.server.potion.Potion(effect, durationTicks, amplifier));
+        // Minestom Potion constructor is (effect, amplifier, durationTicks).
+        addEffect(new net.minestom.server.potion.Potion(effect, amplifier, durationTicks));
     }
 
     /** Re-applies God Potion stat/vanilla effects after switching servers or relogging. */

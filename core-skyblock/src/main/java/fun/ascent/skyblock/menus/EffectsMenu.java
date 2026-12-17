@@ -25,7 +25,7 @@ public class EffectsMenu extends InventoryGUI {
     }
 
     public static void open(SkyblockPlayer player) {
-        new EffectsMenu().open(player);
+        new EffectsMenu().open((Player) player);
     }
 
     private static String formatDuration(long millis) {
